@@ -1,6 +1,6 @@
 # 8. Backtracking — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -1142,15 +1142,7 @@ Given an integer array `nums` and an integer `k`, return `true` if it is possibl
 
 ### Approach and complexity
 
-We can use dynamic programming to solve this problem.
-
-We define $f[i]$ to represent whether there exists $k$ subsets that meet the requirements when the current selected numbers' state is $i$. Initially, $f[0] = \textit{true}$, and the answer is $f[2^n - 1]$, where $n$ is the length of the array $\textit{nums}$. Additionally, we define $\textit{cur}[i]$ to represent the sum of the last subset when the current selected numbers' state is $i$.
-
-We enumerate the states $i$ in the range $[0, 2^n]$. For each state $i$, if $f[i]$ is $\textit{false}$, we skip it. Otherwise, we enumerate any number $\textit{nums}[j]$ in the array $\textit{nums}$. If $\textit{cur}[i] + \textit{nums}[j] > s$, we break the enumeration loop because the subsequent numbers are larger and cannot be placed in the current subset. Otherwise, if the $j$-th bit of the binary representation of $i$ is $0$, it means the current $\textit{nums}[j]$ has not been selected. We can place it in the current subset, change the state to $i | 2^j$, update $\textit{cur}[i | 2^j] = (\textit{cur}[i] + \textit{nums}[j]) \bmod s$, and set $f[i | 2^j] = \textit{true}$.
-
-Finally, we return $f[2^n - 1]$.
-
-The time complexity is $O(n 2^n)$, and the space complexity is $O(2^n)$, where $n$ represents the length of the array $\textit{nums}$.
+Fill one bucket at a time by backtracking over unused indices. Sort descending to try the largest choices first. Memoize failed used masks, since their selected sums determine the partial bucket total. Skip duplicate choices and anchor each new bucket with the first unused element because buckets have no fixed order. Time O(n·2ⁿ), space O(2ⁿ).
 
 ### C++20 solution
 
@@ -1158,31 +1150,26 @@ The time complexity is $O(n 2^n)$, and the space complexity is $O(2^n)$, where $
 class Solution {
 public:
     bool canPartitionKSubsets(vector<int>& nums, int k) {
-        int s = accumulate(nums.begin(), nums.end(), 0);
-        if (s % k) {
+        int sum = accumulate(nums.begin(), nums.end(), 0);
+        if (sum % k != 0) return false;
+        int target = sum / k, n = nums.size(), full = (1 << n) - 1;
+        ranges::sort(nums, greater<>());
+        vector<bool> failed(1 << n);
+        auto search = [&](auto&& self, int used, int current) -> bool {
+            if (used == full) return true;
+            if (failed[used]) return false;
+            int previous = -1;
+            for (int i = 0; i < n; ++i) {
+                if ((used & (1 << i)) || nums[i] == previous || nums[i] + current > target) continue;
+                int total = nums[i] + current;
+                if (self(self, used | (1 << i), total == target ? 0 : total)) return true;
+                previous = nums[i];
+                if (current == 0) break;
+            }
+            failed[used] = true;
             return false;
-        }
-        s /= k;
-        ranges::sort(nums);
-        int n = nums.size();
-        vector<char> f = vector<char>(1 << n, 0);
-        vector<int> cur = vector<int>(1 << n, 0);
-        f[0] = 1;
-        for (int i = 0; i < 1 << n; ++i) {
-            if (!f[i]) {
-                continue;
-            }
-            for (int j = 0; j < n; ++j) {
-                if (cur[i] + nums[j] > s) {
-                    break;
-                }
-                if ((i >> j & 1) == 0) {
-                    f[i | 1 << j] = true;
-                    cur[i | 1 << j] = (cur[i] + nums[j]) % s;
-                }
-            }
-        }
-        return f[(1 << n) - 1];
+        };
+        return nums.front() <= target && search(search, 0, 0);
     }
 };
 ```
@@ -1266,9 +1253,7 @@ Given an integer `n`, return the **number** of the **beautiful arrangements** th
 
 ### Approach and complexity
 
-A mask describes numbers already assigned. Its popcount determines the next position. Add every unused number satisfying the divisibility condition and accumulate ways into the new mask. Each assignment order corresponds to exactly one arrangement.
-
-Time O(n·2^n); auxiliary space O(2^n), n≤15.
+Backtrack through positions, trying each unused number that divides the position or is divisible by it. Mark the value chosen, count arrangements below that choice, then restore the mark. Worst-case time O(n·n!), space O(n).
 
 ### C++20 solution
 
@@ -1276,15 +1261,19 @@ Time O(n·2^n); auxiliary space O(2^n), n≤15.
 class Solution {
 public:
     int countArrangement(int n) {
-        vector<int> dp(1 << n);
-        dp[0] = 1;
-        for (unsigned mask = 0; mask < dp.size(); ++mask) {
-            int position = popcount(mask) + 1;
-            for (int value = 1; value <= n; ++value)
-                if (!(mask & (1U << (value - 1))) && (value % position == 0 || position % value == 0))
-                    dp[mask | (1U << (value - 1))] += dp[mask];
-        }
-        return dp.back();
+        vector<bool> used(n + 1);
+        auto search = [&](auto&& self, int position) -> int {
+            if (position > n) return 1;
+            int count = 0;
+            for (int value = 1; value <= n; ++value) {
+                if (used[value] || (value % position != 0 && position % value != 0)) continue;
+                used[value] = true;
+                count += self(self, position + 1);
+                used[value] = false;
+            }
+            return count;
+        };
+        return search(search, 1);
     }
 };
 ```
@@ -1366,15 +1355,7 @@ A **subsequence** is an array that can be derived from another array by deleting
 
 ### Approach and complexity
 
-Since the problem requires that the characters in the subsequence must not be repeated and all characters are lowercase letters, we can use a binary integer of length $26$ to represent a subsequence. The $i$-th bit being $1$ indicates that the subsequence contains the $i$-th character, and $0$ indicates that it does not contain the $i$-th character.
-
-We can use an array $s$ to store the states of all subsequences that meet the conditions. Initially, $s$ contains only one element $0$.
-
-Then we traverse the array $\textit{arr}$. For each string $t$, we use an integer $x$ to represent the state of $t$. Then we traverse the array $s$. For each state $y$, if $x$ and $y$ have no common characters, we add the union of $x$ and $y$ to $s$ and update the answer.
-
-Finally, we return the answer.
-
-The time complexity is $O(2^n + L)$, and the space complexity is $O(2^n)$, where $n$ is the length of the string array, and $L$ is the sum of the lengths of all strings in the array.
+Encode each word with unique letters as a bit mask. Backtrack over compatible words in increasing index order, passing the union mask by value so each branch restores its caller’s selection on return. Time O(L + 2ⁿ) and space O(n), with L total input characters.
 
 ### C++20 solution
 
@@ -1382,29 +1363,19 @@ The time complexity is $O(2^n + L)$, and the space complexity is $O(2^n)$, where
 class Solution {
 public:
     int maxLength(vector<string>& arr) {
-        vector<int> s = {0};
-        int ans = 0;
-        for (const string& t : arr) {
-            int x = 0;
-            for (char c : t) {
-                int b = c - 'a';
-                if ((x >> b & 1) == 1) {
-                    x = 0;
-                    break;
-                }
-                x |= 1 << b;
-            }
-            if (x > 0) {
-                for (int i = s.size() - 1; i >= 0; --i) {
-                    int y = s[i];
-                    if ((x & y) == 0) {
-                        s.push_back(x | y);
-                        ans = max(ans, popcount(static_cast<unsigned int>(x | y)));
-                    }
-                }
-            }
+        vector<unsigned> masks;
+        for (const string& word : arr) {
+            unsigned mask = 0;
+            for (char ch : word) mask |= 1U << (ch - 'a');
+            if (popcount(mask) == word.size()) masks.push_back(mask);
         }
-        return ans;
+        auto search = [&](auto&& self, int start, unsigned used) -> int {
+            int best = popcount(used);
+            for (int i = start; i < masks.size(); ++i)
+                if ((used & masks[i]) == 0) best = max(best, self(self, i + 1, used | masks[i]));
+            return best;
+        };
+        return search(search, 0, 0);
     }
 };
 ```
@@ -1438,17 +1409,7 @@ Return the kth string of this list or return an **empty string** if there are le
 
 ### Approach and complexity
 
-We can directly calculate what the $k$-th happy string is, without generating all happy strings.
-
-Starting from the first happy string of length $n$, we can determine what each character position should be.
-
-For a happy string of length $n$, the first character has $3$ choices, the second character has $2$ choices (cannot be the same as the first), the third character also has $2$ choices (cannot be the same as the second), and so on, until the $n$-th character also has $2$ choices (cannot be the same as the $(n-1)$-th). Therefore, the total number of happy strings of length $n$ is $3 \times 2^{n-1}$.
-
-If $k$ is greater than the total number of happy strings of length $n$, we return an empty string directly.
-
-Otherwise, we start from the first character and determine each character's position one by one. For the $i$-th character, we enumerate the character set $\{a, b, c\}$. If the last character of the current string is not equal to $c$, we calculate the number of remaining happy strings. If $k$ is less than or equal to that count, we append character $c$ to the current string and move on to the next position; otherwise, we subtract that count from $k$ and continue enumerating the next character.
-
-The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is the length of the string.
+Build the string one character at a time in lexicographic order. Skip a letter equal to the last, recurse after appending a legal letter, and undo that choice on return. Stop at the kth leaf. Worst-case time O(2ⁿ), space O(n).
 
 ### C++20 solution
 
@@ -1456,25 +1417,18 @@ The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is 
 class Solution {
 public:
     string getHappyString(int n, int k) {
-        if (k > 3 * (1 << (n - 1))) {
-            return "";
-        }
-        string cs = "abc";
-        string ans;
-        for (int i = 0; i < n; ++i) {
-            int remain = 1 << (n - i - 1);
-            for (char c : cs) {
-                if (!ans.empty() && ans.back() == c) {
-                    continue;
-                }
-                if (k <= remain) {
-                    ans.push_back(c);
-                    break;
-                }
-                k -= remain;
+        string path;
+        auto search = [&](auto&& self) -> bool {
+            if (path.size() == n) return --k == 0;
+            for (char ch : {'a', 'b', 'c'}) {
+                if (!path.empty() && ch == path.back()) continue;
+                path.push_back(ch);
+                if (self(self)) return true;
+                path.pop_back();
             }
-        }
-        return ans;
+            return false;
+        };
+        return search(search) ? path : "";
     }
 };
 ```
@@ -1573,9 +1527,7 @@ An array `a` is a **subset** of an array `b` if `a` can be obtained from `b` by 
 
 ### Approach and complexity
 
-For any bit present in at least one element, exactly half of all subsets have that XOR bit set: pairing subsets by toggling one element containing that bit flips its parity. Therefore the answer is OR(nums)·2ⁿ⁻¹.
-
-Time O(n); auxiliary space O(1). The specified n and value bounds keep the result within int.
+Backtrack over including or skipping each element. Pass the running XOR by value so each child sees its own subset state. Sum the XORs at the leaves. Time O(2ⁿ), space O(n).
 
 ### C++20 solution
 
@@ -1583,9 +1535,11 @@ Time O(n); auxiliary space O(1). The specified n and value bounds keep the resul
 class Solution {
 public:
     int subsetXORSum(vector<int>& nums) {
-        unsigned bits = 0;
-        for (int x : nums) bits |= static_cast<unsigned>(x);
-        return static_cast<int>(bits << (nums.size() - 1));
+        auto search = [&](auto&& self, int i, int value) -> int {
+            if (i == nums.size()) return value;
+            return self(self, i + 1, value) + self(self, i + 1, value ^ nums[i]);
+        };
+        return search(search, 0, 0);
     }
 };
 ```
@@ -1731,9 +1685,7 @@ A **subset** of `nums` is an array that can be obtained by deleting some (possib
 
 ### Approach and complexity
 
-Only values differing by k conflict, so group by residue modulo k and process values ascending within each group. A value appearing c times can be selected in 2^c−1 nonempty ways. Track skip/take counts; a gap larger than k permits either previous state, while a gap exactly k permits taking only after skipping. Multiply independent group totals and remove the empty subset.
-
-Time O(n log n); auxiliary space O(n).
+For every position, backtrack over skipping or taking its value. A frequency table prevents taking a value if either conflicting neighbor is already selected. Restore the count on return and subtract the empty subset. Time O(2ⁿ), space O(n+U) for the indexed value domain.
 
 ### C++20 solution
 
@@ -1741,20 +1693,18 @@ Time O(n log n); auxiliary space O(n).
 class Solution {
 public:
     int beautifulSubsets(vector<int>& nums, int k) {
-        map<int, map<int, int>> groups;
-        for (int x : nums) ++groups[x % k][x];
-        long long result = 1;
-        for (const auto& [remainder, counts] : groups) {
-            long long skip = 1, take = 0;
-            int previous = INT_MIN;
-            for (const auto& [value, count] : counts) {
-                long long choices = (1LL << count) - 1;
-                long long nextTake = choices * (previous != INT_MIN && value - previous == k ? skip : skip + take);
-                skip += take; take = nextTake; previous = value;
+        array<int, 2001> used{};
+        auto search = [&](auto&& self, int i) -> int {
+            if (i == nums.size()) return 1;
+            int value = nums[i], count = self(self, i + 1);
+            if ((value <= k || used[value - k] == 0) && used[value + k] == 0) {
+                ++used[value];
+                count += self(self, i + 1);
+                --used[value];
             }
-            result *= skip + take;
-        }
-        return static_cast<int>(result - 1);
+            return count;
+        };
+        return search(search, 0) - 1;
     }
 };
 ```
@@ -1850,9 +1800,7 @@ Given an array of strings `nums` containing `n` **unique** binary strings each o
 
 ### Approach and complexity
 
-We can construct a binary string $\textit{ans}$ of length $n$, where the $i$-th bit of $\textit{ans}$ differs from the $i$-th bit of $\textit{nums}[i]$. Since all strings in $\textit{nums}$ are distinct, $\textit{ans}$ will not appear in $\textit{nums}$.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the strings in $\textit{nums}$.
+Store the forbidden strings in a hash set. Backtrack over each bit, stopping at the first complete string missing from the set. Since only n full strings are forbidden, at most n+1 leaves are checked. Expected time O(n²), auxiliary space O(n²).
 
 ### C++20 solution
 
@@ -1860,12 +1808,20 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     string findDifferentBinaryString(vector<string>& nums) {
+        unordered_set<string> forbidden(nums.begin(), nums.end());
         int n = nums.size();
-        string ans(n, '0');
-        for (int i = 0; i < n; i++) {
-            ans[i] = nums[i][i] == '0' ? '1' : '0';
-        }
-        return ans;
+        string path;
+        auto search = [&](auto&& self) -> bool {
+            if (path.size() == n) return !forbidden.contains(path);
+            for (char bit : {'0', '1'}) {
+                path.push_back(bit);
+                if (self(self)) return true;
+                path.pop_back();
+            }
+            return false;
+        };
+        search(search);
+        return path;
     }
 };
 ```
@@ -2320,11 +2276,7 @@ You may assume all tickets form at least one valid itinerary. You must use all t
 
 ### Approach and complexity
 
-The problem is essentially about finding a path that starts from a specified starting point, passes through all the edges exactly once, and has the smallest lexicographical order among all such paths, given $n$ vertices and $m$ edges. This is a classic Eulerian path problem.
-
-Since the problem guarantees that there is at least one feasible itinerary, we can directly use the Hierholzer algorithm to output the Eulerian path starting from the starting point.
-
-The time complexity is $O(m \log m)$, and the space complexity is $O(m)$, where $m$ is the number of edges.
+Use Hierholzer’s recursive traversal and backtrack when an airport runs out of unused outgoing tickets. Consume the smallest destination first. Append an airport to the reverse route on return, so dead-end segments are placed at the end and cycles are spliced into the route. Sorting adjacency lists takes O(E log(E+1)) time and the traversal takes expected O(E) time. Auxiliary space O(E) including the recursion stack.
 
 ### C++20 solution
 
@@ -2332,24 +2284,26 @@ The time complexity is $O(m \log m)$, and the space complexity is $O(m)$, where 
 class Solution {
 public:
     vector<string> findItinerary(vector<vector<string>>& tickets) {
-        sort(tickets.rbegin(), tickets.rend());
-        unordered_map<string, vector<string>> g;
-        for (const auto& ticket : tickets) {
-            g[ticket[0]].push_back(ticket[1]);
-        }
-        vector<string> ans;
-        auto dfs = [&](auto&& dfs, string& f) -> void {
-            while (!g[f].empty()) {
-                string t = g[f].back();
-                g[f].pop_back();
-                dfs(dfs, t);
+        unordered_map<string, vector<string>> outgoing;
+        for (const auto& ticket : tickets) outgoing[ticket[0]].push_back(ticket[1]);
+        for (auto& [airport, destinations] : outgoing) ranges::sort(destinations, greater<>());
+        vector<string> route;
+        route.reserve(tickets.size() + 1);
+        auto visit = [&](auto&& self, const string& airport) -> void {
+            auto found = outgoing.find(airport);
+            if (found != outgoing.end()) {
+                auto& destinations = found->second;
+                while (!destinations.empty()) {
+                    string next = move(destinations.back());
+                    destinations.pop_back();
+                    self(self, next);
+                }
             }
-            ans.emplace_back(f);
+            route.push_back(airport);
         };
-        string f = "JFK";
-        dfs(dfs, f);
-        ranges::reverse(ans);
-        return ans;
+        visit(visit, "JFK");
+        ranges::reverse(route);
+        return route;
     }
 };
 ```
@@ -2723,15 +2677,7 @@ It is not necessary to use all characters in `letters` and each letter can only 
 
 ### Approach and complexity
 
-Given the small data range in the problem, we can use binary enumeration to enumerate all word combinations for the given word list. Then, we check whether each word combination meets the requirements of the problem. If it does, we calculate its score and finally take the word combination with the highest score.
-
-First, we use a hash table or array $\textit{cnt}$ to record the number of occurrences of each letter in the alphabet $\textit{letters}$.
-
-Next, we use binary enumeration to enumerate all word combinations. Each bit in the binary represents whether each word in the word list is selected. If the $i$th bit is $1$, it means the $i$th word is selected; otherwise, the $i$th word is not selected.
-
-Then, we count the number of occurrences of each letter in the current word combination and record it in the hash table or array $\textit{cur}$. If the number of occurrences of each letter in $\textit{cur}$ is not greater than the corresponding letter in $\textit{cnt}$, it means the current word combination meets the requirements of the problem. We calculate the score of the current word combination and take the word combination with the highest score.
-
-The time complexity is $O(2^n n \times M)$, and the space complexity is $O(C)$, where $n$ and $M$ are the number of words in the word set and the maximum length of the word, respectively; and $C$ is the number of letters in the alphabet, in this problem, $C=26$.
+Precompute each word’s letter needs and score. Backtrack over skipping or selecting the next word, subtracting its letters on selection and restoring them after returning. Time O(L + A·2ⁿ), space O(An) for alphabet size A and L input characters.
 
 ### C++20 solution
 
@@ -2739,35 +2685,28 @@ The time complexity is $O(2^n n \times M)$, and the space complexity is $O(C)$, 
 class Solution {
 public:
     int maxScoreWords(vector<string>& words, vector<char>& letters, vector<int>& score) {
-        int cnt[26]{};
-        for (char& c : letters) {
-            cnt[c - 'a']++;
-        }
+        array<int, 26> available{};
+        for (char ch : letters) ++available[ch - 'a'];
         int n = words.size();
-        int ans = 0;
-        for (int i = 0; i < 1 << n; ++i) {
-            int cur[26]{};
-            for (int j = 0; j < n; ++j) {
-                if (i >> j & 1) {
-                    for (char& c : words[j]) {
-                        cur[c - 'a']++;
-                    }
-                }
-            }
-            bool ok = true;
-            int t = 0;
-            for (int j = 0; j < 26; ++j) {
-                if (cur[j] > cnt[j]) {
-                    ok = false;
-                    break;
-                }
-                t += cur[j] * score[j];
-            }
-            if (ok && ans < t) {
-                ans = t;
+        vector<array<int, 26>> needs(n);
+        vector<int> points(n);
+        for (int i = 0; i < n; ++i) {
+            for (char ch : words[i]) {
+                ++needs[i][ch - 'a'];
+                points[i] += score[ch - 'a'];
             }
         }
-        return ans;
+        auto search = [&](auto&& self, int i) -> int {
+            if (i == n) return 0;
+            int best = self(self, i + 1);
+            for (int ch = 0; ch < 26; ++ch)
+                if (available[ch] < needs[i][ch]) return best;
+            for (int ch = 0; ch < 26; ++ch) available[ch] -= needs[i][ch];
+            best = max(best, points[i] + self(self, i + 1));
+            for (int ch = 0; ch < 26; ++ch) available[ch] += needs[i][ch];
+            return best;
+        };
+        return search(search, 0);
     }
 };
 ```
@@ -2801,11 +2740,7 @@ Return the maximum number of achievable requests.
 
 ### Approach and complexity
 
-We note that the length of the room change request list does not exceed $16$. Therefore, we can use the method of binary enumeration to enumerate all room change request lists. Specifically, we can use a binary number of length $16$ to represent a room change request list, where the $i$-th bit being $1$ means the $i$-th room change request is selected, and $0$ means the $i$-th room change request is not selected.
-
-We enumerate all binary numbers in the range of $[1, 2^{m})$, for each binary number $\textit{mask}$, we first calculate how many $1$s are in its binary representation, denoted as $\textit{cnt}$. If $\textit{cnt}$ is larger than the current answer $\textit{ans}$, then we judge whether $\textit{mask}$ is a feasible room change request list. If it is, then we update the answer $\textit{ans}$ with $\textit{cnt}$. To judge whether $\textit{mask}$ is a feasible room change request list, we only need to check whether the net inflow of each room is $0$.
-
-The time complexity is $O(2^m(m + n))$, and the space complexity is $O(n)$, where $m$ and $n$ are the lengths of the room change request list and the number of rooms, respectively.
+Backtrack over accepting or skipping each request. Update both building balances for an accepted request and restore them after the branch. Prune branches that cannot exceed the best count. Worst-case time O(n·2ᵐ) for n buildings and m requests, space O(n+m).
 
 ### C++20 solution
 
@@ -2813,31 +2748,24 @@ The time complexity is $O(2^m(m + n))$, and the space complexity is $O(n)$, wher
 class Solution {
 public:
     int maximumRequests(int n, vector<vector<int>>& requests) {
-        int m = requests.size();
-        int ans = 0;
-        auto check = [&](int mask) -> bool {
-            vector<int> cnt = vector<int>(n, 0);
-            for (int i = 0; i < m; ++i) {
-                if (mask >> i & 1) {
-                    int f = requests[i][0], t = requests[i][1];
-                    --cnt[f];
-                    ++cnt[t];
-                }
+        int m = requests.size(), best = 0;
+        vector<int> balance(n);
+        auto search = [&](auto&& self, int i, int accepted) -> void {
+            if (accepted + m - i <= best) return;
+            if (i == m) {
+                if (ranges::all_of(balance, [](int net) { return net == 0; })) best = accepted;
+                return;
             }
-            for (int v : cnt) {
-                if (v) {
-                    return false;
-                }
-            }
-            return true;
+            int from = requests[i][0], to = requests[i][1];
+            --balance[from];
+            ++balance[to];
+            self(self, i + 1, accepted + 1);
+            ++balance[from];
+            --balance[to];
+            self(self, i + 1, accepted);
         };
-        for (int mask = 0; mask < 1 << m; ++mask) {
-            int cnt = popcount(static_cast<unsigned int>(mask));
-            if (ans < cnt && check(mask)) {
-                ans = cnt;
-            }
-        }
-        return ans;
+        search(search, 0, 0);
+        return best;
     }
 };
 ```
@@ -3014,9 +2942,7 @@ Return the lexicographically **smallest** possible string `num` that meets the c
 
 ### Approach and complexity
 
-Push the next smallest unused digit. At an I boundary, or at the end, pop the whole stack into the answer. This reverses exactly the D runs. Using the smallest available consecutive digits for each run yields the lexicographically smallest valid number.
-
-Time O(n); auxiliary space O(n), excluding output.
+Build digits in increasing candidate order, checking each new digit against the preceding I or D requirement. Undo the digit on failure. The first full assignment is the lexicographically smallest. With D=9 available digits, worst-case time O(D·D!), space O(D).
 
 ### C++20 solution
 
@@ -3024,14 +2950,23 @@ Time O(n); auxiliary space O(n), excluding output.
 class Solution {
 public:
     string smallestNumber(string pattern) {
-        string result, pending;
-        for (int i = 0; i <= static_cast<int>(pattern.size()); ++i) {
-            pending += static_cast<char>('1' + i);
-            if (i == static_cast<int>(pattern.size()) || pattern[i] == 'I') {
-                while (!pending.empty()) { result += pending.back(); pending.pop_back(); }
+        string path;
+        auto search = [&](auto&& self, unsigned used) -> bool {
+            int position = path.size();
+            if (position == pattern.size() + 1) return true;
+            for (char digit = '1'; digit <= '9'; ++digit) {
+                unsigned bit = 1U << (digit - '1');
+                if (used & bit) continue;
+                if (position > 0 &&
+                    ((pattern[position - 1] == 'I') != (path.back() < digit))) continue;
+                path.push_back(digit);
+                if (self(self, used | bit)) return true;
+                path.pop_back();
             }
-        }
-        return result;
+            return false;
+        };
+        search(search, 0);
+        return path;
     }
 };
 ```
@@ -3197,13 +3132,7 @@ Given `n` and `k`, return the `k^th` permutation sequence.
 
 ### Approach and complexity
 
-We know that the set $[1,2,..n]$ has a total of $n!$ permutations. If we determine the first digit, the number of permutations that the remaining digits can form is $(n-1)!$.
-
-Therefore, we enumerate each digit $i$. If $k$ is greater than the number of permutations after the current position is determined, then we can directly subtract this number; otherwise, it means that we have found the number at the current position.
-
-For each digit $i$, where $0 \leq i < n$, the number of permutations that the remaining digits can form is $(n-i-1)!$, which we denote as $\textit{fact}$. The numbers used in the process are recorded in $\textit{vis}$.
-
-The time complexity is $O(n^2)$, and the space complexity is $O(n)$.
+Backtrack in lexicographic digit order. A candidate at depth d starts a block of (n−d−1)! completions, so prune entire blocks before the kth leaf. Track chosen digits with a mask and append or remove each choice as the search descends or returns. Time O(n²), space O(n).
 
 ### C++20 solution
 
@@ -3211,23 +3140,28 @@ The time complexity is $O(n^2)$, and the space complexity is $O(n)$.
 class Solution {
 public:
     string getPermutation(int n, int k) {
-        string ans;
-        bitset<10> vis;
-        for (int i = 0; i < n; ++i) {
-            int fact = 1;
-            for (int j = 1; j < n - i; ++j) fact *= j;
-            for (int j = 1; j <= n; ++j) {
-                if (vis[j]) continue;
-                if (k > fact)
-                    k -= fact;
-                else {
-                    ans += to_string(j);
-                    vis[j] = 1;
-                    break;
+        vector<int> factorial(n + 1, 1);
+        for (int i = 1; i <= n; ++i) factorial[i] = factorial[i - 1] * i;
+        string path;
+        auto search = [&](auto&& self, unsigned used) -> bool {
+            int depth = path.size();
+            if (depth == n) return true;
+            int block = factorial[n - depth - 1];
+            for (int digit = 1; digit <= n; ++digit) {
+                unsigned bit = 1U << digit;
+                if (used & bit) continue;
+                if (k > block) {
+                    k -= block;
+                    continue;
                 }
+                path.push_back(static_cast<char>('0' + digit));
+                if (self(self, used | bit)) return true;
+                path.pop_back();
             }
-        }
-        return ans;
+            return false;
+        };
+        search(search, 0);
+        return path;
     }
 };
 ```
@@ -3261,23 +3195,7 @@ Given an integer `n`, return any valid **n-bit gray code sequence**.
 
 ### Approach and complexity
 
-Gray code is a type of encoding method that we often encounter in engineering. Its basic feature is that only one bit of binary number is different between any two adjacent codes.
-
-The rule for converting binary code to binary Gray code is to keep the highest bit of the binary code as the highest bit of the Gray code, and the second highest bit of the Gray code is the XOR of the highest bit and the second highest bit of the binary code. The calculation of the remaining bits of the Gray code is similar to the second highest bit.
-
-Assume that a binary number is represented as $B_{n-1}B_{n-2}...B_2B_1B_0$, and its Gray code is represented as $G_{n-1}G_{n-2}...G_2G_1G_0$. The highest bit is retained, so $G_{n-1} = B_{n-1}$; and the other bits $G_i = B_{i+1} \oplus B_{i}$, where $i=0,1,2..,n-2$.
-
-Therefore, for an integer $x$, we can use the function $\textit{gray}(x)$ to get its Gray code:
-
-```java
-int gray(x) {
-    return x ^ (x >> 1);
-}
-```
-
-We directly map the integers $[0,..2^n - 1]$ to the corresponding Gray codes to get the answer array.
-
-The time complexity is $O(2^n)$, and the space complexity is $O(1)$, where $n$ is the integer given in the problem.
+Backtrack over choosing each bit from high to low. Visit its two branches in reflected order: the second branch walks the lower-bit sequence in reverse, making the two halves meet at the same suffix. Pass the current code by value to restore the prefix between branches. Time O(2ⁿ), auxiliary space O(n).
 
 ### C++20 solution
 
@@ -3285,11 +3203,19 @@ The time complexity is $O(2^n)$, and the space complexity is $O(1)$, where $n$ i
 class Solution {
 public:
     vector<int> grayCode(int n) {
-        vector<int> ans;
-        for (int i = 0; i < 1 << n; ++i) {
-            ans.push_back(i ^ (i >> 1));
-        }
-        return ans;
+        vector<int> result;
+        result.reserve(1 << n);
+        auto search = [&](auto&& self, int bit, int prefix, bool reversed) -> void {
+            if (bit < 0) {
+                result.push_back(prefix);
+                return;
+            }
+            int flip = 1 << bit;
+            self(self, bit - 1, prefix | (reversed ? flip : 0), false);
+            self(self, bit - 1, prefix | (reversed ? 0 : flip), true);
+        };
+        search(search, n - 1, 0, false);
+        return result;
     }
 };
 ```

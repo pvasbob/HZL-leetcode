@@ -1,6 +1,6 @@
 # 11. Heap / Priority Queue — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -123,9 +123,7 @@ Can you solve it without sorting?
 
 ### Approach and complexity
 
-The official values lie in [−10⁴,10⁴]. Count each value with an offset, then scan downward until k elements have been accounted for. This gives a deterministic bound and avoids quickselect’s quadratic worst case.
-
-Time O(n+U); auxiliary space O(U), where U=20001. For unbounded values, nth_element gives average O(n) time.
+Keep the k largest values seen in a min-heap. When the heap exceeds k, discard its smallest value. The root is the kth largest overall. Time O(n log(k+1)), space O(k).
 
 ### C++20 solution
 
@@ -133,13 +131,12 @@ Time O(n+U); auxiliary space O(U), where U=20001. For unbounded values, nth_elem
 class Solution {
 public:
     int findKthLargest(vector<int>& nums, int k) {
-        array<int, 20001> count{};
-        for (int x : nums) ++count[x + 10000];
-        for (int i = 20000; i >= 0; --i) {
-            k -= count[i];
-            if (k <= 0) return i - 10000;
+        priority_queue<int, vector<int>, greater<int>> best;
+        for (int value : nums) {
+            best.push(value);
+            if (best.size() > k) best.pop();
         }
-        return 0;
+        return best.top();
     }
 };
 ```
@@ -169,9 +166,7 @@ Given an integer array `nums` and an integer `k`, return the `k` most frequent e
 
 ### Approach and complexity
 
-Count each distinct number, then put it into the bucket indexed by its frequency. Scanning buckets from highest frequency downward emits the k most frequent numbers without sorting or heap operations.
-
-Expected time O(n); auxiliary space O(n), excluding output.
+Count occurrences, then retain the k most frequent distinct values in a min-heap keyed by frequency. For d distinct values, expected time O(n + d log(k+1)), space O(d + k).
 
 ### C++20 solution
 
@@ -179,17 +174,20 @@ Expected time O(n); auxiliary space O(n), excluding output.
 class Solution {
 public:
     vector<int> topKFrequent(vector<int>& nums, int k) {
-        unordered_map<int, int> frequency;
-        for (int x : nums) ++frequency[x];
-        vector<vector<int>> buckets(nums.size() + 1);
-        for (auto [value, count] : frequency) buckets[count].push_back(value);
-        vector<int> answer;
-        for (int count = nums.size(); count > 0; --count)
-            for (int value : buckets[count]) {
-                answer.push_back(value);
-                if (static_cast<int>(answer.size()) == k) return answer;
-            }
-        return answer;
+        unordered_map<int, int> counts;
+        for (int value : nums) ++counts[value];
+        using Entry = pair<int, int>;
+        priority_queue<Entry, vector<Entry>, greater<Entry>> best;
+        for (auto [value, count] : counts) {
+            best.emplace(count, value);
+            if (best.size() > k) best.pop();
+        }
+        vector<int> result;
+        while (!best.empty()) {
+            result.push_back(best.top().second);
+            best.pop();
+        }
+        return result;
     }
 };
 ```
@@ -424,9 +422,7 @@ You may return the answer in **any order**. The answer is **guaranteed** to be *
 
 ### Approach and complexity
 
-Partition points with nth_element so the first k have the k smallest squared distances. Their relative order is irrelevant. Integer squared distances avoid square roots and floating-point comparisons.
-
-Average time O(n), plus O(k) output copying. Standard nth_element does not promise worst-case linear time or a fixed auxiliary-space bound; typical introspective implementations use O(log n) stack. A bounded max heap offers O(n log k) worst-case time and O(k) space.
+Maintain a size-k max-heap of point indices keyed by squared distance. Removing the farthest after each overflow leaves the k closest points. Time O(n log(k+1)), space O(k).
 
 ### C++20 solution
 
@@ -434,10 +430,18 @@ Average time O(n), plus O(k) output copying. Standard nth_element does not promi
 class Solution {
 public:
     vector<vector<int>> kClosest(vector<vector<int>>& points, int k) {
-        auto distance = [](const vector<int>& p) { return 1LL * p[0] * p[0] + 1LL * p[1] * p[1]; };
-        if (k < static_cast<int>(points.size()))
-            ranges::nth_element(points, points.begin() + k, {}, distance);
-        return {points.begin(), points.begin() + k};
+        priority_queue<pair<long long, int>> nearest;
+        for (int i = 0; i < points.size(); ++i) {
+            long long x = points[i][0], y = points[i][1];
+            nearest.emplace(x*x + y*y, i);
+            if (nearest.size() > k) nearest.pop();
+        }
+        vector<vector<int>> result;
+        while (!nearest.empty()) {
+            result.push_back(points[nearest.top().second]);
+            nearest.pop();
+        }
+        return result;
     }
 };
 ```
@@ -469,11 +473,7 @@ Return the answer **sorted** by **the frequency** from highest to lowest. Sort t
 
 ### Approach and complexity
 
-We can use a hash table $\textit{cnt}$ to record the frequency of each word. Then, we sort the key-value pairs in the hash table by value, and if the values are the same, we sort by key.
-
-Finally, we take the first $k$ keys.
-
-The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where $n$ is the number of words.
+Count words and keep k candidates in a heap with the worst candidate on top. Lower frequency is worse, and among ties the lexicographically larger word is worse. Reverse the popped sequence. For d distinct words of maximum length L, expected time O(nL + dL log(k+1)), auxiliary space O(dL + kL).
 
 ### C++20 solution
 
@@ -481,19 +481,25 @@ The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where 
 class Solution {
 public:
     vector<string> topKFrequent(vector<string>& words, int k) {
-        unordered_map<string, int> cnt;
-        for (const auto& w : words) {
-            ++cnt[w];
+        unordered_map<string, int> counts;
+        for (const string& word : words) ++counts[word];
+        using Entry = pair<int, string>;
+        auto better = [](const Entry& a, const Entry& b) {
+            if (a.first != b.first) return a.first > b.first;
+            return a.second < b.second;
+        };
+        priority_queue<Entry, vector<Entry>, decltype(better)> best(better);
+        for (const auto& [word, count] : counts) {
+            best.emplace(count, word);
+            if (best.size() > k) best.pop();
         }
-        vector<string> ans;
-        for (const auto& [w, _] : cnt) {
-            ans.push_back(w);
+        vector<string> result;
+        while (!best.empty()) {
+            result.push_back(best.top().second);
+            best.pop();
         }
-        ranges::sort(ans, [&](const string& a, const string& b) {
-            return cnt[a] > cnt[b] || (cnt[a] == cnt[b] && a < b);
-        });
-        ans.resize(k);
-        return ans;
+        ranges::reverse(result);
+        return result;
     }
 };
 ```
@@ -652,9 +658,7 @@ You must find a solution with a memory complexity better than `O(n^2)`.
 
 ### Approach and complexity
 
-Binary-search the value of the kth element. Count entries at most the midpoint with a monotone row/column staircase. The first value whose count reaches k is the answer.
-
-Time O(n log R); auxiliary space O(1), where R=max−min+1.
+Merge the sorted rows with a min-heap holding the next unread value from each row. After k−1 extractions the root is the kth value. The first min(n,k) rows suffice because the first column is sorted. With r = min(n,k), time O(k log(r+1)), space O(r).
 
 ### C++20 solution
 
@@ -662,32 +666,16 @@ Time O(n log R); auxiliary space O(1), where R=max−min+1.
 class Solution {
 public:
     int kthSmallest(vector<vector<int>>& matrix, int k) {
+        using Entry = tuple<int, int, int>;
+        priority_queue<Entry, vector<Entry>, greater<Entry>> next;
         int n = matrix.size();
-        int left = matrix[0][0], right = matrix[n - 1][n - 1];
-        while (left < right) {
-            int mid = left + right >> 1;
-            if (check(matrix, mid, k, n)) {
-                right = mid;
-            } else {
-                left = mid + 1;
-            }
+        for (int row = 0; row < min(n, k); ++row) next.emplace(matrix[row][0], row, 0);
+        while (--k > 0) {
+            auto [value, row, col] = next.top();
+            next.pop();
+            if (col + 1 < n) next.emplace(matrix[row][col + 1], row, col + 1);
         }
-        return left;
-    }
-
-private:
-    bool check(vector<vector<int>>& matrix, int mid, int k, int n) {
-        int count = 0;
-        int i = n - 1, j = 0;
-        while (i >= 0 && j < n) {
-            if (matrix[i][j] <= mid) {
-                count += (i + 1);
-                ++j;
-            } else {
-                --i;
-            }
-        }
-        return count >= k;
+        return get<0>(next.top());
     }
 };
 ```
@@ -713,9 +701,7 @@ Return any possible rearrangement of `s` or return `""` if not possible.
 
 ### Approach and complexity
 
-Count letters, reject a count greater than ceil(n/2), and place characters in frequency order at alternating even then odd positions. Spacing the most frequent letters first prevents equal neighbors.
-
-Time O(n+A log A); auxiliary space O(A) beyond output, A=26.
+Choose the available letter with the largest remaining count from a max-heap. Hold the previous letter out until the next letter is chosen. A frequency above ceil(n/2) makes the arrangement impossible. Time O(n log(A+1)), auxiliary space O(A) for alphabet size A.
 
 ### C++20 solution
 
@@ -723,28 +709,22 @@ Time O(n+A log A); auxiliary space O(A) beyond output, A=26.
 class Solution {
 public:
     string reorganizeString(string s) {
-        vector<int> cnt(26);
-        for (char& c : s) ++cnt[c - 'a'];
-        int mx = *max_element(cnt.begin(), cnt.end());
-        int n = s.size();
-        if (mx > (n + 1) / 2) return "";
-        vector<vector<int>> m;
-        for (int i = 0; i < 26; ++i) {
-            if (cnt[i]) m.push_back({cnt[i], i});
+        array<int, 26> counts{};
+        for (char ch : s) ++counts[ch - 'a'];
+        if (*ranges::max_element(counts) > (s.size() + 1) / 2) return "";
+        priority_queue<pair<int, char>> available;
+        for (int i = 0; i < 26; ++i)
+            if (counts[i]) available.emplace(counts[i], 'a' + i);
+        pair<int, char> previous{};
+        string result;
+        while (!available.empty()) {
+            auto [count, ch] = available.top();
+            available.pop();
+            result += ch;
+            if (previous.first) available.push(previous);
+            previous = {count - 1, ch};
         }
-        ranges::sort(m);
-        ranges::reverse(m);
-        string ans = s;
-        int k = 0;
-        for (auto& e : m) {
-            int v = e[0], i = e[1];
-            while (v--) {
-                ans[k] = 'a' + i;
-                k += 2;
-                if (k >= n) k = 1;
-            }
-        }
-        return ans;
+        return result;
     }
 };
 ```
@@ -772,9 +752,7 @@ Return the **minimum** number of CPU intervals required to complete all tasks.
 
 ### Approach and complexity
 
-The most frequent tasks create f−1 full cooldown gaps. With c tasks tied at that frequency, the lower bound is (f−1)(cooldown+1)+c; enough other tasks can fill these gaps, so take the maximum of that bound and total task count.
-
-Time O(N+A), auxiliary space O(A), A=26.
+Use a max-heap of remaining task counts. In each block of n+1 slots, schedule the highest counts first and defer their reinsertion until the block ends. Fill unused slots with idle time only if tasks remain. Taking the largest counts first spreads their repetitions across the most blocks. Time O(T log(A+1)), space O(A), with T tasks and A distinct labels.
 
 ### C++20 solution
 
@@ -782,18 +760,25 @@ Time O(N+A), auxiliary space O(A), A=26.
 class Solution {
 public:
     int leastInterval(vector<char>& tasks, int n) {
-        vector<int> cnt(26);
-        int x = 0;
-        for (char c : tasks) {
-            c -= 'A';
-            ++cnt[c];
-            x = max(x, cnt[c]);
+        array<int, 26> counts{};
+        for (char task : tasks) ++counts[task - 'A'];
+        priority_queue<int> ready;
+        for (int count : counts)
+            if (count) ready.push(count);
+        int time = 0;
+        while (!ready.empty()) {
+            int used = 0;
+            vector<int> deferred;
+            while (used <= n && !ready.empty()) {
+                int count = ready.top();
+                ready.pop();
+                if (count > 1) deferred.push_back(count - 1);
+                ++used;
+            }
+            for (int count : deferred) ready.push(count);
+            time += ready.empty() ? used : n + 1;
         }
-        int s = 0;
-        for (int v : cnt) {
-            s += v == x;
-        }
-        return max((int) tasks.size(), (x - 1) * (n + 1) + s);
+        return time;
     }
 };
 ```
@@ -1008,13 +993,7 @@ Given an array of meeting time intervals `intervals` where `intervals[i] = [star
 
 ### Approach and complexity
 
-If the meeting times span a large range, we can use a hash map instead of a difference array.
-
-First, we create a hash map $d$, where we add to the corresponding positions for each meeting's start time and end time: $d[l] = d[l] + 1$ for the start time, and $d[r] = d[r] - 1$ for the end time.
-
-Then, we sort the hash map by its keys, calculate the prefix sum of the hash map, and find the maximum value of the prefix sum, which represents the minimum number of meeting rooms required.
-
-The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where $n$ is the number of meetings.
+Sort meetings by start time. Remove all ended meetings from a min-heap of end times before inserting the next meeting. The peak heap size is the required room count. Time O(n log n), space O(n).
 
 ### C++20 solution
 
@@ -1022,17 +1001,15 @@ The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where 
 class Solution {
 public:
     int minMeetingRooms(vector<vector<int>>& intervals) {
-        map<int, int> d;
-        for (const auto& e : intervals) {
-            d[e[0]]++;
-            d[e[1]]--;
+        ranges::sort(intervals);
+        priority_queue<int, vector<int>, greater<int>> active;
+        int rooms = 0;
+        for (const auto& meeting : intervals) {
+            while (!active.empty() && active.top() <= meeting[0]) active.pop();
+            active.push(meeting[1]);
+            rooms = max(rooms, static_cast<int>(active.size()));
         }
-        int ans = 0, s = 0;
-        for (auto& [_, v] : d) {
-            s += v;
-            ans = max(ans, s);
-        }
-        return ans;
+        return rooms;
     }
 };
 ```
@@ -1939,44 +1916,27 @@ Implement the `SmallestInfiniteSet` class:
 
 ### Approach and complexity
 
-We note that the range of elements in the set given by the problem is $[1, 1000]$, and the operations we need to support are:
-
-- `popSmallest`: Pop the smallest element from the set
-- `addBack`: Add an element back to the set
-
-Therefore, we can use an ordered set to simulate this. Let's denote the ordered set as $s$, and the elements in the set as $s_1, s_2, \cdots, s_n$, where $n$ is the number of elements in the ordered set. In this problem, $n \le 1000$.
-
-During initialization, we add all elements in $[1, 1000]$ to the ordered set. The time complexity is $O(n \log n)$.
-
-In the $\textit{popSmallest}$ operation, we just need to pop the first element from the ordered set. The time complexity for a single operation is $O(\log n)$.
-
-In the $\textit{addBack}$ operation, we just need to add the element back to the ordered set. The time complexity for a single operation is $O(\log n)$.
-
-The space complexity is $O(n)$.
+Track the untouched infinite tail by its first value. A min-heap stores restored values below the tail, with a set to prevent duplicate insertions. Each operation takes expected O(log(r+2)) time and storage is O(r) for r restored values.
 
 ### C++20 solution
 
 ```cpp
 class SmallestInfiniteSet {
+    int next = 1;
+    priority_queue<int, vector<int>, greater<int>> restored;
+    unordered_set<int> queued;
 public:
-    SmallestInfiniteSet() {
-        for (int i = 1; i <= 1000; ++i) {
-            s.insert(i);
-        }
-    }
-
     int popSmallest() {
-        int x = *s.begin();
-        s.erase(s.begin());
-        return x;
+        if (restored.empty()) return next++;
+        int value = restored.top();
+        restored.pop();
+        queued.erase(value);
+        return value;
     }
 
     void addBack(int num) {
-        s.insert(num);
+        if (num < next && queued.insert(num).second) restored.push(num);
     }
-
-private:
-    set<int> s;
 };
 ```
 
@@ -2033,46 +1993,34 @@ Note that a string `x` is lexicographically smaller than string `y` if `x` comes
 
 ### Approach and complexity
 
-We can use a hash table $d$ to store the foods for each cuisine, where the key is the cuisine and the value is an ordered set. Each element in the ordered set is a tuple $(\textit{rating}, \textit{food})$, sorted by rating in descending order, and if the ratings are the same, sorted by food name in lexicographical order.
-
-We can also use a hash table $g$ to store the rating and cuisine for each food. That is, $g[\textit{food}] = (\textit{rating}, \textit{cuisine})$.
-
-In the constructor, we iterate through $\textit{foods}$, $\textit{cuisines}$, and $\textit{ratings}$, storing the rating and cuisine for each food in $d$ and $g$.
-
-In the $\textit{changeRating}$ function, we first get the original rating $\textit{oldRating}$ and cuisine $\textit{cuisine}$ of the food $\textit{food}$, then update the rating of $g[\textit{food}]$ to $\textit{newRating}$, remove $(\textit{oldRating}, \textit{food})$ from $d[\textit{cuisine}]$, and add $(\textit{newRating}, \textit{food})$ to $d[\textit{cuisine}]$.
-
-In the $\textit{highestRated}$ function, we directly return the food name of the first element in $d[\textit{cuisine}]$.
-
-In terms of time complexity, the constructor has a time complexity of $O(n \log n)$, where $n$ is the number of foods. The other operations have a time complexity of $O(\log n)$. The space complexity is $O(n)$.
+Each cuisine has a min-heap ordered by negative rating and then food name. On update, insert the new rating. At query time, discard heap entries that disagree with the current rating. Each update inserts one entry and each stale entry is removed at most once. With M initial foods plus updates, insertion and each removal cost O(log M) heap comparisons and storage is O(M) entries.
 
 ### C++20 solution
 
 ```cpp
 class FoodRatings {
+    using Entry = pair<int, string>;
+    unordered_map<string, priority_queue<Entry, vector<Entry>, greater<Entry>>> rankings;
+    unordered_map<string, pair<int, string>> current;
 public:
     FoodRatings(vector<string>& foods, vector<string>& cuisines, vector<int>& ratings) {
         for (int i = 0; i < foods.size(); ++i) {
-            string food = foods[i], cuisine = cuisines[i];
-            int rating = ratings[i];
-            d[cuisine].insert({-rating, food});
-            g[food] = {rating, cuisine};
+            current.emplace(foods[i], pair{ratings[i], cuisines[i]});
+            rankings[cuisines[i]].emplace(-ratings[i], foods[i]);
         }
     }
 
     void changeRating(string food, int newRating) {
-        auto [oldRating, cuisine] = g[food];
-        g[food] = {newRating, cuisine};
-        d[cuisine].erase({-oldRating, food});
-        d[cuisine].insert({-newRating, food});
+        auto& [rating, cuisine] = current.at(food);
+        rating = newRating;
+        rankings.at(cuisine).emplace(-rating, food);
     }
 
     string highestRated(string cuisine) {
-        return d[cuisine].begin()->second;
+        auto& heap = rankings.at(cuisine);
+        while (current.at(heap.top().second).first != -heap.top().first) heap.pop();
+        return heap.top().second;
     }
-
-private:
-    unordered_map<string, set<pair<int, string>>> d;
-    unordered_map<string, pair<int, string>> g;
 };
 ```
 
@@ -2095,9 +2043,7 @@ Given an integer `n`, return the `n^th` **ugly number**.
 
 ### Approach and complexity
 
-Three advancing indices merge multiples of 2, 3, and 5; advance all tied candidates to avoid duplicates. Use 64-bit candidate products even though the selected answer fits int.
-
-Time O(n); auxiliary space O(n).
+Treat the multiples of 2, 3 and 5 of the generated sequence as three sorted streams. The min-heap supplies the next number and all streams tied at that value advance together. Use 64-bit multiplication for candidates. Time O(n), space O(n).
 
 ### C++20 solution
 
@@ -2105,17 +2051,21 @@ Time O(n); auxiliary space O(n).
 class Solution {
 public:
     int nthUglyNumber(int n) {
-        vector<int> dp(n);
-        dp[0] = 1;
-        int p2 = 0, p3 = 0, p5 = 0;
-        for (int i = 1; i < n; ++i) {
-            long long next2 = 2LL * dp[p2], next3 = 3LL * dp[p3], next5 = 5LL * dp[p5];
-            dp[i] = min(next2, min(next3, next5));
-            if (dp[i] == next2) ++p2;
-            if (dp[i] == next3) ++p3;
-            if (dp[i] == next5) ++p5;
+        using Entry = tuple<long long, int, int>;
+        priority_queue<Entry, vector<Entry>, greater<Entry>> candidates;
+        vector<int> ugly{1};
+        for (int factor : {2, 3, 5}) candidates.emplace(factor, factor, 0);
+        while (ugly.size() < n) {
+            long long value = get<0>(candidates.top());
+            ugly.push_back(static_cast<int>(value));
+            do {
+                auto [product, factor, index] = candidates.top();
+                candidates.pop();
+                ++index;
+                candidates.emplace(1LL * factor * ugly[index], factor, index);
+            } while (get<0>(candidates.top()) == value);
         }
-        return dp[n - 1];
+        return ugly.back();
     }
 };
 ```
@@ -2149,13 +2099,7 @@ The `n^th` **super ugly number** is **guaranteed** to fit in a **32-bit** signed
 
 ### Approach and complexity
 
-We use a priority queue (min heap) to maintain all possible super ugly numbers, initially putting $1$ into the queue.
-
-Each time we take the smallest super ugly number $x$ from the queue, multiply $x$ by each number in the array `primes`, and put the product into the queue. Repeat the above operation $n$ times to get the $n$th super ugly number.
-
-Since the problem guarantees that the $n$th super ugly number is within the range of a 32-bit signed integer, before we put the product into the queue, we can first check whether the product exceeds $2^{31} - 1$. If it does, there is no need to put the product into the queue. In addition, the Euler sieve can be used for optimization.
-
-The time complexity is $O(nm \log (nm))$, and the space complexity is $O(nm)$, where $m$ and $n$ are the length of the array $\textit{primes}$ and the given integer $n$ respectively.
+Treat each prime as a sorted stream of its multiples of successive super ugly numbers. Store one candidate per stream in a min-heap and advance every stream tied at the minimum to avoid emitting duplicates. Store products in 64 bits. For p primes and T stream advances, time O(p + T log(p+1)), where T ≤ np. Auxiliary space O(n+p).
 
 ### C++20 solution
 
@@ -2163,22 +2107,23 @@ The time complexity is $O(nm \log (nm))$, and the space complexity is $O(nm)$, w
 class Solution {
 public:
     int nthSuperUglyNumber(int n, vector<int>& primes) {
-        priority_queue<int, vector<int>, greater<int>> q;
-        q.push(1);
-        int x = 0;
-        while (n--) {
-            x = q.top();
-            q.pop();
-            for (int& k : primes) {
-                if (x <= INT_MAX / k) {
-                    q.push(k * x);
-                }
-                if (x % k == 0) {
-                    break;
-                }
+        using Candidate = tuple<long long, int, int>;
+        vector<Candidate> first;
+        for (int prime : primes) first.emplace_back(prime, prime, 0);
+        priority_queue<Candidate, vector<Candidate>, greater<>> next(greater<>{}, move(first));
+        vector<int> ugly{1};
+        ugly.reserve(n);
+        while (ugly.size() < n) {
+            long long value = get<0>(next.top());
+            ugly.push_back(static_cast<int>(value));
+            while (get<0>(next.top()) == value) {
+                auto [product, prime, index] = next.top();
+                next.pop();
+                ++index;
+                next.emplace(1LL * prime * ugly[index], prime, index);
             }
         }
-        return x;
+        return ugly.back();
     }
 };
 ```
@@ -2222,56 +2167,42 @@ Implement the `Graph` class:
 
 ### Approach and complexity
 
-In the initialization function, we first use the adjacency matrix $g$ to store the edge weights of the graph, where $g_{ij}$ represents the edge weight from node $i$ to node $j$. If there is no edge between $i$ and $j$, the value of $g_{ij}$ is $\infty$.
-
-In the `addEdge` function, we update the value of $g_{ij}$ to $\textit{edge}[2]$.
-
-In the `shortestPath` function, we use Dijkstra's algorithm to find the shortest path from node $\textit{node1}$ to node $\textit{node2}$. Here, $\textit{dist}[i]$ represents the shortest path from node $\textit{node1}$ to node $i$, and $\textit{vis}[i]$ indicates whether node $i$ has been visited. We initialize $\textit{dist}[\textit{node1}]$ to $0$, and the rest of $\textit{dist}[i]$ are all $\infty$. Then we iterate $n$ times, each time finding the current unvisited node $t$ such that $\textit{dist}[t]$ is the smallest. Then we mark node $t$ as visited, and then update the value of $\textit{dist}[i]$ to $\min(\textit{dist}[i], \textit{dist}[t] + g_{ti})$. Finally, we return $\textit{dist}[\textit{node2}]$. If $\textit{dist}[\textit{node2}]$ is $\infty$, it means that there is no path from node $\textit{node1}$ to node $\textit{node2}$, so we return $-1$.
-
-The time complexity is $O(n^2q)$, and the space complexity is $O(n^2)$, where $n$ is the number of nodes, and $q$ is the number of calls to the $\textit{shortestPath}$ function.
+Store directed edges in adjacency lists. On each query, run Dijkstra with a min-heap, skipping stale distances and stopping when the destination is settled. Construction uses O(V+E) time and space, edge insertion takes amortized O(1), and a query uses O(V + E log(E+1)) time and O(V+E) auxiliary space.
 
 ### C++20 solution
 
 ```cpp
 class Graph {
+    vector<vector<pair<int, int>>> outgoing;
 public:
-    Graph(int n, vector<vector<int>>& edges) {
-        this->n = n;
-        g = vector<vector<int>>(n, vector<int>(n, inf));
-        for (auto& e : edges) {
-            int f = e[0], t = e[1], c = e[2];
-            g[f][t] = c;
-        }
+    Graph(int n, vector<vector<int>>& edges) : outgoing(n) {
+        for (const auto& edge : edges) outgoing[edge[0]].emplace_back(edge[1], edge[2]);
     }
 
     void addEdge(vector<int> edge) {
-        int f = edge[0], t = edge[1], c = edge[2];
-        g[f][t] = c;
+        outgoing[edge[0]].emplace_back(edge[1], edge[2]);
     }
 
     int shortestPath(int node1, int node2) {
-        vector<bool> vis(n);
-        vector<int> dist(n, inf);
-        dist[node1] = 0;
-        for (int i = 0; i < n; ++i) {
-            int t = -1;
-            for (int j = 0; j < n; ++j) {
-                if (!vis[j] && (t == -1 || dist[t] > dist[j])) {
-                    t = j;
+        vector<int> distance(outgoing.size(), INT_MAX);
+        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<>> next;
+        distance[node1] = 0;
+        next.emplace(0, node1);
+        while (!next.empty()) {
+            auto [cost, node] = next.top();
+            next.pop();
+            if (cost != distance[node]) continue;
+            if (node == node2) return cost;
+            for (auto [neighbor, weight] : outgoing[node]) {
+                int candidate = cost + weight;
+                if (candidate < distance[neighbor]) {
+                    distance[neighbor] = candidate;
+                    next.emplace(candidate, neighbor);
                 }
             }
-            vis[t] = true;
-            for (int j = 0; j < n; ++j) {
-                dist[j] = min(dist[j], dist[t] + g[t][j]);
-            }
         }
-        return dist[node2] >= inf ? -1 : dist[node2];
+        return -1;
     }
-
-private:
-    vector<vector<int>> g;
-    int n;
-    const int inf = 1 << 29;
 };
 ```
 
@@ -2535,13 +2466,7 @@ Return the minimum time until you can reach the bottom right square `(n - 1, n -
 
 ### Approach and complexity
 
-We can map each position $(i, j)$ to an ID $id = i \times n + j$, and use a union-find data structure to maintain connected components.
-
-First, we use a one-dimensional array $hi$ to record the position ID corresponding to each height, i.e., $hi[h]$ represents the position ID with height $h$.
-
-Then we traverse from height $0$ to height $n^2 - 1$. For each height $t$, we merge position $hi[t]$ with its four adjacent positions that have heights not exceeding $t$. If after merging, position $0$ and position $n^2 - 1$ are connected, then we have found the minimum time $t$, and we return $t$.
-
-The time complexity is $O(n^2 \log n)$, and the space complexity is $O(n^2)$, where $n$ is the side length of the matrix.
+Run minimax Dijkstra. A heap entry records the highest elevation on its path. Moving to a neighbor raises this cost only if its elevation is higher. The first settled destination gives the minimum feasible water level. Time O(n² log(n+1)), space O(n²).
 
 ### C++20 solution
 
@@ -2550,42 +2475,28 @@ class Solution {
 public:
     int swimInWater(vector<vector<int>>& grid) {
         int n = grid.size();
-        int m = n * n;
-        vector<int> p(m);
-        iota(p.begin(), p.end(), 0);
-
-        auto find = [&](auto&& find, int x) -> int {
-            if (p[x] != x) {
-                p[x] = find(find, p[x]);
-            }
-            return p[x];
-        };
-
-        vector<int> hi(m);
-        for (int i = 0; i < n; ++i) {
-            for (int j = 0; j < n; ++j) {
-                hi[grid[i][j]] = i * n + j;
-            }
-        }
-
-        array<int, 5> dirs{-1, 0, 1, 0, -1};
-
-        for (int t = 0; t < m; ++t) {
-            int id = hi[t];
-            int x = id / n, y = id % n;
-            for (int k = 0; k < 4; ++k) {
-                int nx = x + dirs[k], ny = y + dirs[k + 1];
-                if (nx >= 0 && nx < n && ny >= 0 && ny < n && grid[nx][ny] <= t) {
-                    int a = find(find, x * n + y);
-                    int b = find(find, nx * n + ny);
-                    p[a] = b;
+        vector distance(n, vector<int>(n, INT_MAX));
+        using Entry = tuple<int, int, int>;
+        priority_queue<Entry, vector<Entry>, greater<Entry>> next;
+        distance[0][0] = grid[0][0];
+        next.emplace(grid[0][0], 0, 0);
+        array<int, 5> directions{0, 1, 0, -1, 0};
+        while (!next.empty()) {
+            auto [water, row, col] = next.top();
+            next.pop();
+            if (water != distance[row][col]) continue;
+            if (row == n - 1 && col == n - 1) return water;
+            for (int d = 0; d < 4; ++d) {
+                int r = row + directions[d], c = col + directions[d + 1];
+                if (r < 0 || r >= n || c < 0 || c >= n) continue;
+                int candidate = max(water, grid[r][c]);
+                if (candidate < distance[r][c]) {
+                    distance[r][c] = candidate;
+                    next.emplace(candidate, r, c);
                 }
             }
-            if (find(find, 0) == find(find, m - 1)) {
-                return t;
-            }
         }
-        return 0;
+        return -1;
     }
 };
 ```
@@ -2681,11 +2592,7 @@ We define the range `[a, b]` is smaller than range `[c, d]` if `b - a < d - c` *
 
 ### Approach and complexity
 
-We construct a data item $(x, i)$ for each number $x$ and its group $i$, and store these items in a new array $t$. Then, we sort $t$ by the value of the numbers (similar to merging multiple sorted arrays into a new sorted array).
-
-Next, we traverse each data item in $t$, focusing on the group to which each number belongs. We use a hash table to record the groups of numbers within the sliding window. If the number of groups is $k$, it means the current window meets the problem's requirements. At this point, we calculate the start and end positions of the window and update the answer.
-
-The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where $n$ is the total number of numbers in all arrays.
+Keep one candidate per sorted list in a min-heap and track their maximum. Check the range, then advance the list supplying the minimum. Keeping that minimum while increasing other candidates cannot improve the range. Stop when its list is exhausted. For N total values across k lists, time O(N log(k+1)), space O(k).
 
 ### C++20 solution
 
@@ -2693,38 +2600,26 @@ The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where 
 class Solution {
 public:
     vector<int> smallestRange(vector<vector<int>>& nums) {
-        int n = 0;
-        for (auto& v : nums) n += v.size();
-        vector<pair<int, int>> t(n);
-        int k = nums.size();
-        for (int i = 0, j = 0; i < k; ++i) {
-            for (int v : nums[i]) {
-                t[j++] = {v, i};
-            }
+        using Entry = tuple<int, int, int>;
+        priority_queue<Entry, vector<Entry>, greater<Entry>> next;
+        int high = INT_MIN;
+        for (int list = 0; list < nums.size(); ++list) {
+            next.emplace(nums[list][0], list, 0);
+            high = max(high, nums[list][0]);
         }
-        ranges::sort(t);
-        int j = 0;
-        unordered_map<int, int> cnt;
-        vector<int> ans = {-1000000, 1000000};
-        for (int i = 0; i < n; ++i) {
-            int b = t[i].first;
-            int v = t[i].second;
-            ++cnt[v];
-            while (cnt.size() == k) {
-                int a = t[j].first;
-                int w = t[j].second;
-                int x = b - a - (ans[1] - ans[0]);
-                if (x < 0 || (x == 0 && a < ans[0])) {
-                    ans[0] = a;
-                    ans[1] = b;
-                }
-                if (--cnt[w] == 0) {
-                    cnt.erase(w);
-                }
-                ++j;
+        int bestLow = get<0>(next.top()), bestHigh = high;
+        while (true) {
+            auto [low, list, index] = next.top();
+            if (high - low < bestHigh - bestLow) {
+                bestLow = low;
+                bestHigh = high;
             }
+            if (index + 1 == nums[list].size()) return {bestLow, bestHigh};
+            next.pop();
+            int value = nums[list][index + 1];
+            next.emplace(value, list, index + 1);
+            high = max(high, value);
         }
-        return ans;
     }
 };
 ```
@@ -2756,13 +2651,7 @@ Return the median array for each window in the original array. Answers within `1
 
 ### Approach and complexity
 
-We can use two ordered sets to maintain the elements in the current window. The ordered set $l$ stores the smaller half of the elements in the current window, and the ordered set $r$ stores the larger half of the elements.
-
-We traverse the array $\textit{nums}$. For each element $x$, we add it to the ordered set $r$, then move the smallest element in the ordered set $r$ to the ordered set $l$. If the size of the ordered set $l$ is greater than the size of the ordered set $r$ by more than $1$, we move the largest element in the ordered set $l$ to the ordered set $r$.
-
-If the total number of elements in the current window is $k$ and the size is odd, the maximum value in the ordered set $l$ is the median. If the size of the current window is even, the average of the maximum value in the ordered set $l$ and the minimum value in the ordered set $r$ is the median. Then, we remove the leftmost element of the window and continue traversing the array.
-
-The time complexity is $O(n \log k)$, and the space complexity is $O(k)$, where $n$ is the length of the array $\textit{nums}$.
+Keep the lower half in a max-heap and the upper half in a min-heap, ordering entries by value then index. Track live sizes separately and discard expired indices when they reach a root. Rebalance so the lower half has either the same number of live entries or one more. When the two heaps together grow beyond twice the window size, rebuild them from live entries. There are at least k insertions between rebuilds, so the amortized time is O(n log(k+1)) and auxiliary space is O(k).
 
 ### C++20 solution
 
@@ -2770,29 +2659,70 @@ The time complexity is $O(n \log k)$, and the space complexity is $O(k)$, where 
 class Solution {
 public:
     vector<double> medianSlidingWindow(vector<int>& nums, int k) {
-        multiset<int> l, r;
-        int n = nums.size();
-        vector<double> ans;
-        for (int i = 0; i < n; ++i) {
-            r.insert(nums[i]);
-            l.insert(*r.begin());
-            r.erase(r.begin());
-            while (l.size() - r.size() > 1) {
-                r.insert(*l.rbegin());
-                l.erase(prev(l.end()));
+        using Entry = pair<int, int>;
+        priority_queue<Entry> lower;
+        priority_queue<Entry, vector<Entry>, greater<Entry>> upper;
+        int lowSize = 0, highSize = 0, left = 0;
+        auto prune = [&](auto& heap) {
+            while (!heap.empty() && heap.top().second < left) heap.pop();
+        };
+
+        auto rebuild = [&]<class Heap>(Heap& heap) {
+            Heap live;
+            while (!heap.empty()) {
+                if (heap.top().second >= left) live.push(heap.top());
+                heap.pop();
             }
-            int j = i - k + 1;
-            if (j >= 0) {
-                ans.push_back(k % 2 ? *l.rbegin() : ((double) *l.rbegin() + *r.begin()) / 2);
-                auto it = l.find(nums[j]);
-                if (it != l.end()) {
-                    l.erase(it);
-                } else {
-                    r.erase(r.find(nums[j]));
-                }
+            heap.swap(live);
+        };
+
+        vector<double> result;
+        result.reserve(nums.size() - k + 1);
+        for (int right = 0; right < nums.size(); ++right) {
+            Entry incoming{nums[right], right};
+            if (lower.empty() || incoming <= lower.top()) {
+                lower.push(incoming);
+                ++lowSize;
+            } else {
+                upper.push(incoming);
+                ++highSize;
+            }
+
+            if (right - left + 1 > k) {
+                Entry outgoing{nums[left], left};
+                if (outgoing <= lower.top()) --lowSize;
+                else --highSize;
+                ++left;
+                prune(lower);
+                prune(upper);
+            }
+
+            while (lowSize > highSize + 1) {
+                upper.push(lower.top());
+                lower.pop();
+                --lowSize;
+                ++highSize;
+                prune(lower);
+            }
+            while (lowSize < highSize) {
+                lower.push(upper.top());
+                upper.pop();
+                ++lowSize;
+                --highSize;
+                prune(upper);
+            }
+
+            if (lower.size() + upper.size() > 2 * k) {
+                rebuild(lower);
+                rebuild(upper);
+            }
+            if (right - left + 1 == k) {
+                double median = lower.top().first;
+                if (k % 2 == 0) median = (median + upper.top().first) / 2;
+                result.push_back(median);
             }
         }
-        return ans;
+        return result;
     }
 };
 ```
@@ -2820,15 +2750,7 @@ Return the size of the **longest non-empty subarray** such that the **absolute**
 
 ### Approach and complexity
 
-We can use a deque to maintain the maximum and minimum values within the window. We maintain two deques, one for storing the indices of the maximum values and the other for the minimum values within the window. Define two pointers $l$ and $r$ to point to the left and right boundaries of the window, respectively.
-
-Each time we move the right boundary $r$ to the right, we check if the element corresponding to the tail index of the maximum value deque is less than the current element. If it is, we dequeue the tail element until the element corresponding to the tail of the maximum value deque is not less than the current element. Similarly, we check if the element corresponding to the tail index of the minimum value deque is greater than the current element. If it is, we dequeue the tail element until the element corresponding to the tail of the minimum value deque is not greater than the current element. Then, we enqueue the current element's index.
-
-If the difference between the elements at the front of the maximum value deque and the minimum value deque is greater than $\textit{limit}$, then we move the left boundary $l$ to the right. If the element at the front of the maximum value deque is less than $l$, we dequeue the front element of the maximum value deque. Similarly, if the element at the front of the minimum value deque is less than $l$, we dequeue the front element of the minimum value deque.
-
-The answer is $n - l$.
-
-The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is the length of the array $\textit{nums}$.
+Store indexed values in a min-heap and a max-heap. While their live extrema violate the limit, move the left edge past the earlier offending index and prune expired roots. Each index enters and leaves each heap at most once. Time O(n log(n+1)), space O(n).
 
 ### C++20 solution
 
@@ -2836,32 +2758,21 @@ The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is 
 class Solution {
 public:
     int longestSubarray(vector<int>& nums, int limit) {
-        deque<int> max_q;
-        deque<int> min_q;
-        int n = nums.size();
-        int l = 0;
-
-        for (int r = 0; r < n; ++r) {
-            while (!max_q.empty() && nums[max_q.back()] < nums[r]) {
-                max_q.pop_back();
+        using Entry = pair<int, int>;
+        priority_queue<Entry> maximum;
+        priority_queue<Entry, vector<Entry>, greater<Entry>> minimum;
+        int left = 0, best = 0;
+        for (int right = 0; right < nums.size(); ++right) {
+            maximum.emplace(nums[right], right);
+            minimum.emplace(nums[right], right);
+            while (maximum.top().first - minimum.top().first > limit) {
+                left = min(maximum.top().second, minimum.top().second) + 1;
+                while (maximum.top().second < left) maximum.pop();
+                while (minimum.top().second < left) minimum.pop();
             }
-            while (!min_q.empty() && nums[min_q.back()] > nums[r]) {
-                min_q.pop_back();
-            }
-            max_q.push_back(r);
-            min_q.push_back(r);
-
-            if (nums[max_q.front()] - nums[min_q.front()] > limit) {
-                ++l;
-                if (max_q.front() < l) {
-                    max_q.pop_front();
-                }
-                if (min_q.front() < l) {
-                    min_q.pop_front();
-                }
-            }
+            best = max(best, right - left + 1);
         }
-        return n - l;
+        return best;
     }
 };
 ```
@@ -2889,11 +2800,7 @@ Return the max sliding window.
 
 ### Approach and complexity
 
-To find the maximum value in a sliding window, a common method is to use a monotonic queue.
-
-We can maintain a queue $q$ that is monotonically decreasing from the front to the back, storing the indices of the elements. As we traverse the array $\textit{nums}$, for the current element $\textit{nums}[i]$, we first check if the front element of the queue is out of the window. If it is, we remove the front element. Then, we compare the current element $\textit{nums}[i]$ with the elements at the back of the queue. If the elements at the back are less than or equal to the current element, we remove them until the element at the back is greater than the current element or the queue is empty. Then, we add the index of the current element to the queue. At this point, the front element of the queue is the maximum value of the current sliding window. Note that we add the front element of the queue to the result array when the index $i$ is greater than or equal to $k-1$.
-
-The time complexity is $O(n)$, and the space complexity is $O(k)$, where $n$ is the length of the array $\textit{nums}$.
+Keep value and index in a max-heap. Remove expired roots before reading a window maximum. When the heap exceeds twice the window size, filter out all expired entries and rebuild it in linear time. Rebuilds occur only after at least k insertions since the previous rebuild, so time is O(n log(k+1)) and auxiliary space is O(k).
 
 ### C++20 solution
 
@@ -2901,21 +2808,26 @@ The time complexity is $O(n)$, and the space complexity is $O(k)$, where $n$ is 
 class Solution {
 public:
     vector<int> maxSlidingWindow(vector<int>& nums, int k) {
-        deque<int> q;
-        vector<int> ans;
-        for (int i = 0; i < nums.size(); ++i) {
-            if (q.size() && i - q.front() >= k) {
-                q.pop_front();
+        vector<pair<int, int>> heap;
+        vector<int> result;
+        result.reserve(nums.size() - k + 1);
+        for (int right = 0; right < nums.size(); ++right) {
+            heap.emplace_back(nums[right], right);
+            push_heap(heap.begin(), heap.end());
+            if (right + 1 < k) continue;
+
+            int left = right - k + 1;
+            if (heap.size() > 2 * k) {
+                erase_if(heap, [left](auto entry) { return entry.second < left; });
+                make_heap(heap.begin(), heap.end());
             }
-            while (q.size() && nums[q.back()] <= nums[i]) {
-                q.pop_back();
+            while (heap.front().second < left) {
+                pop_heap(heap.begin(), heap.end());
+                heap.pop_back();
             }
-            q.push_back(i);
-            if (i >= k - 1) {
-                ans.push_back(nums[q.front()]);
-            }
+            result.push_back(heap.front().first);
         }
-        return ans;
+        return result;
     }
 };
 ```
@@ -2941,9 +2853,7 @@ Return the sorted string. If there are multiple answers, return any of them.
 
 ### Approach and complexity
 
-We use a hash table $\textit{cnt}$ to count the occurrences of each character in the string $s$. Then, we sort the key-value pairs in $\textit{cnt}$ in descending order by the number of occurrences. Finally, we concatenate the characters according to the sorted order.
-
-The time complexity is $O(n + k \log k)$, and the space complexity is $O(n + k)$, where $n$ is the length of the string $s$, and $k$ is the number of distinct characters.
+Count characters and push each distinct character into a max-heap keyed by frequency. Pop groups in decreasing frequency and append each character its recorded number of times. Expected time O(n + A log(A+1)), space O(A) for A distinct characters.
 
 ### C++20 solution
 
@@ -2951,22 +2861,18 @@ The time complexity is $O(n + k \log k)$, and the space complexity is $O(n + k)$
 class Solution {
 public:
     string frequencySort(string s) {
-        unordered_map<char, int> cnt;
-        for (char& c : s) {
-            ++cnt[c];
+        unordered_map<char, int> counts;
+        for (char ch : s) ++counts[ch];
+        priority_queue<pair<int, char>> byFrequency;
+        for (auto [ch, count] : counts) byFrequency.emplace(count, ch);
+        string result;
+        result.reserve(s.size());
+        while (!byFrequency.empty()) {
+            auto [count, ch] = byFrequency.top();
+            byFrequency.pop();
+            result.append(count, ch);
         }
-        vector<char> cs;
-        for (auto& [c, _] : cnt) {
-            cs.push_back(c);
-        }
-        ranges::sort(cs, [&](char& a, char& b) {
-            return cnt[a] > cnt[b];
-        });
-        string ans;
-        for (char& c : cs) {
-            ans += string(cnt[c], c);
-        }
-        return ans;
+        return result;
     }
 };
 ```
@@ -3002,9 +2908,7 @@ A **subsequence** of an array is a new array that is formed from the original ar
 
 ### Approach and complexity
 
-Process values in sorted order, first extending a subsequence that needs the current value. Only if none exists start a length-three subsequence by consuming the next two values. Extending first avoids stranding existing chains.
-
-Expected time O(n); auxiliary space O(n).
+For each possible ending value, keep a min-heap of subsequence lengths. Extend the shortest sequence ending at x−1 when processing x, since it needs future elements most urgently. Any unextended sequence shorter than three invalidates the split. Expected time O(n log(n+1)), space O(n).
 
 ### C++20 solution
 
@@ -3012,24 +2916,18 @@ Expected time O(n); auxiliary space O(n).
 class Solution {
 public:
     bool isPossible(vector<int>& nums) {
-        unordered_map<int, priority_queue<int, vector<int>, greater<int>>> d;
-        for (int v : nums) {
-            if (d.count(v - 1)) {
-                auto& q = d[v - 1];
-                d[v].push(q.top() + 1);
-                q.pop();
-                if (q.empty()) {
-                    d.erase(v - 1);
-                }
-            } else {
-                d[v].push(1);
+        unordered_map<int, priority_queue<int, vector<int>, greater<int>>> endings;
+        for (int value : nums) {
+            int length = 1;
+            auto previous = endings.find(value - 1);
+            if (previous != endings.end() && !previous->second.empty()) {
+                length += previous->second.top();
+                previous->second.pop();
             }
+            endings[value].push(length);
         }
-        for (auto& [_, v] : d) {
-            if (v.top() < 3) {
-                return false;
-            }
-        }
+        for (const auto& [value, lengths] : endings)
+            if (!lengths.empty() && lengths.top() < 3) return false;
         return true;
     }
 };
@@ -3060,15 +2958,7 @@ Given an integer array `hand` where `hand[i]` is the value written on the `i^th`
 
 ### Approach and complexity
 
-We first check whether the length of the array $\textit{hand}$ is divisible by $\textit{groupSize}$. If it is not, this means that the array cannot be partitioned into multiple subarrays of length $\textit{groupSize}$, so we return $\textit{false}$.
-
-Next, we use a hash table $\textit{cnt}$ to count the occurrences of each number in the array $\textit{hand}$, and then we sort the array $\textit{hand}$.
-
-After that, we iterate over the sorted array $\textit{hand}$. For each number $x$, if $\textit{cnt}[x] \neq 0$, we enumerate every number $y$ from $x$ to $x + \textit{groupSize} - 1$. If $\textit{cnt}[y] = 0$, it means that we cannot partition the array into multiple subarrays of length $\textit{groupSize}$, so we return $\textit{false}$. Otherwise, we decrement $\textit{cnt}[y]$ by $1$.
-
-If the iteration completes successfully, it means that the array can be partitioned into multiple valid subarrays, so we return $\textit{true}$.
-
-The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where $n$ is the length of the array $\textit{hand}$.
+Use a min-heap of distinct card values and a frequency table. Any remaining copy of the smallest value must start a group. Consume a batch of groups starting there, then discard exhausted heap roots. Expected time O(n + d log(d+1)) and space O(d) for d distinct cards.
 
 ### C++20 solution
 
@@ -3076,24 +2966,20 @@ The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where 
 class Solution {
 public:
     bool isNStraightHand(vector<int>& hand, int groupSize) {
-        if (hand.size() % groupSize) {
-            return false;
-        }
-        ranges::sort(hand);
-        unordered_map<int, int> cnt;
-        for (int x : hand) {
-            ++cnt[x];
-        }
-        for (int x : hand) {
-            if (cnt.contains(x)) {
-                for (int y = x; y < x + groupSize; ++y) {
-                    if (!cnt.contains(y)) {
-                        return false;
-                    }
-                    if (--cnt[y] == 0) {
-                        cnt.erase(y);
-                    }
-                }
+        if (hand.size() % groupSize != 0) return false;
+        unordered_map<int, int> counts;
+        for (int value : hand) ++counts[value];
+        priority_queue<int, vector<int>, greater<int>> remaining;
+        for (auto [value, count] : counts) remaining.push(value);
+        while (!remaining.empty()) {
+            int start = remaining.top();
+            remaining.pop();
+            int groups = counts.at(start);
+            if (!groups) continue;
+            for (int offset = 0; offset < groupSize; ++offset) {
+                auto card = counts.find(start + offset);
+                if (card == counts.end() || card->second < groups) return false;
+                card->second -= groups;
             }
         }
         return true;
@@ -3246,9 +3132,7 @@ Return the **maximum** **product** of `nums` after **at most** `k` operations. S
 
 ### Approach and complexity
 
-An increment is best spent on a currently smallest value: for x≤y, (x+1)y≥x(y+1). Sort and raise the smallest prefix to each next level in bulk. When k cannot reach the next level, distribute it as evenly as possible across that prefix. This avoids simulating every increment.
-
-Time O(n log n); auxiliary space O(log n) for sorting. Use 64-bit arithmetic for leveling costs and modular products.
+Increment the minimum element each time using a min-heap. For x ≤ y, (x+1)y ≥ x(y+1), so giving an increment to the smaller value is at least as good. Pop the final values and multiply modulo 10⁹+7. Time O((n+k) log(n+1)), space O(n).
 
 ### C++20 solution
 
@@ -3256,24 +3140,19 @@ Time O(n log n); auxiliary space O(log n) for sorting. Use 64-bit arithmetic for
 class Solution {
 public:
     int maximumProduct(vector<int>& nums, int k) {
-        ranges::sort(nums);
-        int n = nums.size(), count = 1;
-        long long remaining = k, level = nums[0];
-        while (count < n) {
-            long long cost = (nums[count] - level) * count;
-            if (cost > remaining) break;
-            remaining -= cost;
-            level = nums[count++];
+        priority_queue<int, vector<int>, greater<int>> values(nums.begin(), nums.end());
+        while (k-- > 0) {
+            int value = values.top();
+            values.pop();
+            values.push(value + 1);
         }
-        level += remaining / count;
-        int extra = remaining % count;
-        constexpr long long mod = 1'000'000'007;
-        long long answer = 1;
-        for (int i = 0; i < n; ++i) {
-            long long value = i < count ? level + (i < extra) : nums[i];
-            answer = answer * value % mod;
+        constexpr int mod = 1'000'000'007;
+        long long result = 1;
+        while (!values.empty()) {
+            result = result * values.top() % mod;
+            values.pop();
         }
-        return static_cast<int>(answer);
+        return static_cast<int>(result);
     }
 };
 ```

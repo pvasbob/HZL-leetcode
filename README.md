@@ -2,7 +2,7 @@
 
 C++20 study collection for all 600 entries in [the original top-50 list](LeetCode_Top_50_Per_Category_with_Difficulty.txt), covering 515 distinct problems.
 
-Each category file contains 50 problems, with descriptions, constraints, complete judge submissions, algorithm explanations, and time/space analysis. Repeated problems appear in full in each relevant category.
+Each category file contains 50 problems, with descriptions, constraints, complete judge submissions, algorithm explanations, and time/space analysis. Repeated problems appear in full in each relevant category. Their implementations can differ so each entry practices its category’s method.
 
 ## Category files
 
@@ -29,7 +29,7 @@ Examples of C++20 facilities used include `std::ranges` algorithms, associative-
 
 ## Validation
 
-All **515 distinct submissions** pass strict C++20 syntax checks with GCC 11.4. **971 reference examples and 24 boundary/randomized suites** pass across **418 distinct problems**, with undefined-behavior sanitization and standard-library assertions enabled. These checks do not represent a submission to LeetCode or its hidden tests.
+All **600 category entries** pass strict C++20 syntax checks with GCC 11.4. The runtime suite tests category variants independently with undefined-behavior sanitization and standard-library assertions enabled. The reports record the exact compilation and runtime totals.
 
 Run from the repository root:
 

@@ -1,6 +1,6 @@
 # 5. Binary Tree & Bst — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -159,17 +159,7 @@ Given the `root` of a binary tree, return the inorder traversal of its nodes' va
 
 ### Approach and complexity
 
-Morris traversal does not require a stack, so the space complexity is $O(1)$. The core idea is:
-
-Traverse the binary tree nodes,
-
-1. If the left subtree of the current node `root` is null, **add the current node value to the result list `ans`**, and update the current node to `root.right`.
-2. If the left subtree of the current node `root` is not null, find the rightmost node `prev` of the left subtree (which is the predecessor node of the `root` node in in-order traversal):
-    - If the right subtree of the predecessor node `prev` is null, point the right subtree of the predecessor node to the current node `root`, and update the current node to `root.left`.
-    - If the right subtree of the predecessor node `prev` is not null, **add the current node value to the result list `ans`**, then point the right subtree of the predecessor node to null (i.e., disconnect `prev` and `root`), and update the current node to `root.right`.
-3. Repeat the above steps until the binary tree node is null, and the traversal ends.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the number of nodes in the binary tree.
+Push the left spine onto a stack. Pop and visit the next node, then repeat the same process starting at its right child. Every node is pushed and popped once. Time O(n), auxiliary space O(h) for tree height h.
 
 ### C++20 solution
 
@@ -177,27 +167,20 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     vector<int> inorderTraversal(TreeNode* root) {
-        vector<int> ans;
-        while (root) {
-            if (!root->left) {
-                ans.push_back(root->val);
-                root = root->right;
-            } else {
-                TreeNode* prev = root->left;
-                while (prev->right && prev->right != root) {
-                    prev = prev->right;
-                }
-                if (!prev->right) {
-                    prev->right = root;
-                    root = root->left;
-                } else {
-                    ans.push_back(root->val);
-                    prev->right = nullptr;
-                    root = root->right;
-                }
+        vector<int> result;
+        stack<TreeNode*> ancestors;
+        auto current = root;
+        while (current || !ancestors.empty()) {
+            while (current) {
+                ancestors.push(current);
+                current = current->left;
             }
+            current = ancestors.top();
+            ancestors.pop();
+            result.push_back(current->val);
+            current = current->right;
         }
-        return ans;
+        return result;
     }
 };
 ```
@@ -1370,9 +1353,7 @@ Given an integer `n`, return the number of structurally unique **BST'**s (binary
 
 ### Approach and complexity
 
-The number of binary search tree shapes is the nth Catalan number. Starting with C₀=1, use Cᵢ₊₁=Cᵢ·2(2i+1)/(i+2). Division is exact at every step. A 64-bit intermediate prevents overflow for n≤19.
-
-Time O(n); auxiliary space O(1).
+Choose each possible root of a BST with size s. A root with left nodes on one side has s−1−left nodes on the other, so multiply the independent subtree counts and add over all roots. Reuse subtree counts by size. Time O(n²), space O(n).
 
 ### C++20 solution
 
@@ -1380,9 +1361,12 @@ Time O(n); auxiliary space O(1).
 class Solution {
 public:
     int numTrees(int n) {
-        long long count = 1;
-        for (int i = 0; i < n; ++i) count = count * 2 * (2 * i + 1) / (i + 2);
-        return static_cast<int>(count);
+        vector<int> trees(n + 1);
+        trees[0] = 1;
+        for (int size = 1; size <= n; ++size)
+            for (int left = 0; left < size; ++left)
+                trees[size] += trees[left] * trees[size - 1 - left];
+        return trees[n];
     }
 };
 ```
@@ -1408,17 +1392,7 @@ Given the `root` of a binary tree, return the preorder traversal of its nodes' v
 
 ### Approach and complexity
 
-Morris traversal does not require a stack, and its space complexity is $O(1)$. The core idea is:
-
-Traverse the binary tree nodes,
-
-1. If the left subtree of the current node `root` is empty, add the current node value to the result list $\textit{ans}$, and update the current node to `root.right`.
-1. If the left subtree of the current node `root` is not empty, find the rightmost node `pre` of the left subtree (which is the predecessor of the `root` node in inorder traversal):
-    - If the right subtree of the predecessor node `pre` is empty, add the current node value to the result list $\textit{ans}$, then point the right subtree of the predecessor node to the current node `root`, and update the current node to `root.left`.
-    - If the right subtree of the predecessor node `pre` is not empty, point the right subtree of the predecessor node to null (i.e., disconnect `pre` and `root`), and update the current node to `root.right`.
-1. Repeat the above steps until the binary tree node is null, and the traversal ends.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the number of nodes in the binary tree.
+Visit each node when it comes off the stack. Push its right child before its left child so the left subtree is visited first. Time O(n), auxiliary space O(h) for tree height h.
 
 ### C++20 solution
 
@@ -1426,27 +1400,18 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     vector<int> preorderTraversal(TreeNode* root) {
-        vector<int> ans;
-        while (root) {
-            if (!root->left) {
-                ans.push_back(root->val);
-                root = root->right;
-            } else {
-                TreeNode* prev = root->left;
-                while (prev->right && prev->right != root) {
-                    prev = prev->right;
-                }
-                if (!prev->right) {
-                    ans.push_back(root->val);
-                    prev->right = root;
-                    root = root->left;
-                } else {
-                    prev->right = nullptr;
-                    root = root->right;
-                }
-            }
+        vector<int> result;
+        if (!root) return result;
+        stack<TreeNode*> pending;
+        pending.push(root);
+        while (!pending.empty()) {
+            auto node = pending.top();
+            pending.pop();
+            result.push_back(node->val);
+            if (node->right) pending.push(node->right);
+            if (node->left) pending.push(node->left);
         }
-        return ans;
+        return result;
     }
 };
 ```
@@ -1472,20 +1437,7 @@ Given the `root` of a binary tree, return the postorder traversal of its nodes' 
 
 ### Approach and complexity
 
-Morris traversal does not require a stack, and its space complexity is $O(1)$. The core idea is:
-
-Traverse the binary tree nodes,
-
-1. If the right subtree of the current node `root` is empty, add the current node value to the result list $\textit{ans}$, and update the current node to `root.left`.
-1. If the right subtree of the current node `root` is not empty, find the leftmost node `next` of the right subtree (which is the successor of the `root` node in inorder traversal):
-    - If the left subtree of the successor node `next` is empty, add the current node value to the result list $\textit{ans}$, then point the left subtree of the successor node to the current node `root`, and update the current node to `root.right`.
-    - If the left subtree of the successor node `next` is not empty, point the left subtree of the successor node to null (i.e., disconnect `next` and `root`), and update the current node to `root.left`.
-1. Repeat the above steps until the binary tree node is null, and the traversal ends.
-1. Finally, return the reverse of the result list.
-
-> The idea of Morris postorder traversal is consistent with Morris preorder traversal, just change the "root-left-right" of preorder to "root-right-left", and finally reverse the result to become "left-right-root".
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the number of nodes in the binary tree.
+Visit nodes in root-right-left order with a stack, pushing the left child before the right child. Reverse the output to get left-right-root order. Time O(n), auxiliary space O(h) for tree height h.
 
 ### C++20 solution
 
@@ -1493,28 +1445,19 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     vector<int> postorderTraversal(TreeNode* root) {
-        vector<int> ans;
-        while (root) {
-            if (!root->right) {
-                ans.push_back(root->val);
-                root = root->left;
-            } else {
-                TreeNode* next = root->right;
-                while (next->left && next->left != root) {
-                    next = next->left;
-                }
-                if (next->left != root) {
-                    ans.push_back(root->val);
-                    next->left = root;
-                    root = root->right;
-                } else {
-                    next->left = nullptr;
-                    root = root->left;
-                }
-            }
+        vector<int> result;
+        if (!root) return result;
+        stack<TreeNode*> pending;
+        pending.push(root);
+        while (!pending.empty()) {
+            auto node = pending.top();
+            pending.pop();
+            result.push_back(node->val);
+            if (node->left) pending.push(node->left);
+            if (node->right) pending.push(node->right);
         }
-        ranges::reverse(ans);
-        return ans;
+        ranges::reverse(result);
+        return result;
     }
 };
 ```
@@ -1898,41 +1841,23 @@ A subtree of a binary tree `tree` is a tree that consists of a node in `tree` an
 
 ### Approach and complexity
 
-Preorder serialization including null markers uniquely encodes a tree. A subtree’s serialization is a contiguous token sequence in the full tree’s serialization. KMP finds it in linear time. Use a null token outside the int value domain and compare numeric tokens to avoid textual boundary collisions.
-
-Time O(n+m); auxiliary space O(n+m), including explicit traversal stacks and token arrays.
+At each node of the larger tree, try a simultaneous traversal of both trees. The comparison stops at the first difference in structure or value. This is the same recursive comparison used for Same Tree. Worst-case time O(nm), auxiliary space O(h) for the height of the larger tree.
 
 ### C++20 solution
 
 ```cpp
 class Solution {
-    vector<long long> serialize(TreeNode* root) {
-        vector<long long> tokens;
-        vector<TreeNode*> stack{root};
-        while (!stack.empty()) {
-            auto node = stack.back(); stack.pop_back();
-            if (!node) { tokens.push_back(LLONG_MIN); continue; }
-            tokens.push_back(node->val);
-            stack.push_back(node->right); stack.push_back(node->left);
-        }
-        return tokens;
-    }
 public:
     bool isSubtree(TreeNode* root, TreeNode* subRoot) {
-        auto text = serialize(root), pattern = serialize(subRoot);
-        vector<int> prefix(pattern.size());
-        for (int i = 1, j = 0; i < static_cast<int>(pattern.size()); ++i) {
-            while (j && pattern[i] != pattern[j]) j = prefix[j - 1];
-            if (pattern[i] == pattern[j]) ++j;
-            prefix[i] = j;
-        }
-        int j = 0;
-        for (long long token : text) {
-            while (j && token != pattern[j]) j = prefix[j - 1];
-            if (token == pattern[j]) ++j;
-            if (j == static_cast<int>(pattern.size())) return true;
-        }
-        return false;
+        auto same = [&](auto&& self, TreeNode* a, TreeNode* b) -> bool {
+            if (!a || !b) return a == b;
+            return a->val == b->val && self(self, a->left, b->left) && self(self, a->right, b->right);
+        };
+        auto search = [&](auto&& self, TreeNode* node) -> bool {
+            if (!node) return false;
+            return same(same, node, subRoot) || self(self, node->left) || self(self, node->right);
+        };
+        return search(search, root);
     }
 };
 ```

@@ -13,7 +13,7 @@
   },
   {
     "id": 1547,
-    "body": "\nmt19937 rng(9);Solution solver;\nfor(int trial=0;trial<1000;++trial){\n int length=3+rng()%100;vector<int> positions;\n for(int j=1;j<length;++j)positions.push_back(j);\n shuffle(positions.begin(),positions.end(),rng);positions.resize(min<int>(positions.size(),rng()%10));\n auto cuts=positions;positions.push_back(0);positions.push_back(length);ranges::sort(positions);int n=positions.size();\n vector<vector<int>> dp(n,vector<int>(n));\n for(int gap=2;gap<n;++gap)for(int i=0;i+gap<n;++i){int j=i+gap;dp[i][j]=INT_MAX;for(int k=i+1;k<j;++k)dp[i][j]=min(dp[i][j],dp[i][k]+dp[k][j]+positions[j]-positions[i]);}\n if(solver.minCost(length,cuts)!=dp[0][n-1])throw runtime_error(\"Knuth versus cubic DP\");\n}\n",
+    "body": "mt19937 rng(9);\nSolution solver;\nfor (int trial = 0; trial < 150; ++trial) {\n    int length = 8 + rng() % 92;\n    vector<int> cuts;\n    for (int x = 1; x < length; ++x) cuts.push_back(x);\n    shuffle(cuts.begin(), cuts.end(), rng);\n    cuts.resize(1 + rng() % 7);\n    ranges::sort(cuts);\n    auto order = cuts;\n    int best = INT_MAX;\n    do {\n        set<int> finished{0, length};\n        int cost = 0;\n        for (int cut : order) {\n            auto right = finished.lower_bound(cut);\n            cost += *right - *prev(right);\n            finished.emplace_hint(right, cut);\n        }\n        best = min(best, cost);\n    } while (next_permutation(order.begin(), order.end()));\n    if (solver.minCost(length, cuts) != best) throw runtime_error(\"interval DP versus all cut orders\");\n}\n",
     "input": "Generated boundary/differential cases",
     "output": "Matches independent oracle or structural invariants"
   },
@@ -142,5 +142,143 @@
     "body": "\nSolution solver;mt19937 rng(20);\nfor(int trial=0;trial<1000;++trial){int n=1+rng()%100,k=1+rng()%n;vector<int>a(n),dp(n,INT_MIN);for(int&x:a)x=int(rng()%101)-50;dp[0]=a[0];for(int i=1;i<n;++i)for(int j=max(0,i-k);j<i;++j)dp[i]=max(dp[i],dp[j]+a[i]);if(solver.maxResult(a,k)!=dp.back())throw runtime_error(\"jump VI oracle\");}\n",
     "input": "Generated boundary/differential cases",
     "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 1,
+    "body": "vector<int> nums{4, 2, 9, -3};\nauto ans = Solution().twoSum(nums, 1);\nif (ans.size() != 2 || ans[0] == ans[1] || nums.at(ans[0]) + nums.at(ans[1]) != 1)\n    throw runtime_error(\"two original indices\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 217,
+    "body": "vector<int> repeated{2, -5, 8, -5}, distinct{2, -5, 8};\nSolution solver;\nif (!solver.containsDuplicate(repeated) || solver.containsDuplicate(distinct))\n    throw runtime_error(\"duplicate detection\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 242,
+    "body": "Solution solver;\nif (!solver.isAnagram(\"anagram\", \"nagaram\") || solver.isAnagram(\"aab\", \"abb\"))\n    throw runtime_error(\"net character counts\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 205,
+    "body": "Solution solver;\nif (!solver.isIsomorphic(\"paper\", \"title\") || solver.isIsomorphic(\"ab\", \"aa\") ||\n    solver.isIsomorphic(\"aa\", \"ab\")) throw runtime_error(\"bijection\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 387,
+    "body": "Solution solver;\nif (solver.firstUniqChar(\"loveleetcode\") != 2 || solver.firstUniqChar(\"aabb\") != -1)\n    throw runtime_error(\"first unique character\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 705,
+    "body": "MyHashSet values;\nvalues.add(0);\nvalues.add(1009);\nvalues.add(1009);\nvalues.remove(1009);\nvalues.remove(2018);\nif (values.contains(1009) || !values.contains(0)) throw runtime_error(\"colliding set keys\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 706,
+    "body": "MyHashMap values;\nvalues.put(0, 4);\nvalues.put(1009, 0);\nvalues.put(2018, 7);\nvalues.put(1009, 3);\nvalues.remove(2018);\nif (values.get(1009) != 3 || values.get(2018) != -1 || values.get(0) != 4)\n    throw runtime_error(\"colliding map keys\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 622,
+    "body": "MyCircularQueue values(2);\nif (!values.isEmpty() || values.Front() != -1 || values.deQueue() ||\n    !values.enQueue(1) || !values.enQueue(2) || values.enQueue(3) ||\n    !values.deQueue() || !values.enQueue(3) || values.Front() != 2 ||\n    values.Rear() != 3 || !values.isFull()) throw runtime_error(\"queue wraparound\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 641,
+    "body": "MyCircularDeque values(2);\nif (!values.isEmpty() || values.deleteLast() || values.getRear() != -1 ||\n    !values.insertLast(1) || !values.insertFront(2) || values.insertLast(3) ||\n    !values.deleteLast() || !values.insertFront(3) || values.getFront() != 3 ||\n    values.getRear() != 2 || !values.deleteFront() || values.getFront() != 2)\n    throw runtime_error(\"deque ends and capacity\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 853,
+    "body": "vector<int> position{10, 8, 0, 5, 3}, speed{2, 4, 1, 1, 3};\nif (Solution().carFleet(12, position, speed) != 3)\n    throw runtime_error(\"fleets meeting at the finish\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 2073,
+    "body": "vector<int> tickets{5, 1, 1, 1};\nif (Solution().timeRequiredToBuy(tickets, 0) != 8)\n    throw runtime_error(\"buyers leave and rejoin\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 1980,
+    "body": "vector<string> forbidden{\"000\", \"001\", \"010\"};\nstring ans = Solution().findDifferentBinaryString(forbidden);\nif (ans.size() != forbidden.size() || ranges::any_of(ans, [](char ch) { return ch != '0' && ch != '1'; }) ||\n    ranges::find(forbidden, ans) != forbidden.end()) throw runtime_error(\"unused binary string\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 95,
+    "body": "auto trees = Solution().generateTrees(4);\nset<vector<optional<int>>> shapes;\nfor (auto root : trees) {\n    vector<int> order;\n    auto visit = [&](auto&& self, TreeNode* node) -> void {\n        if (!node) return;\n        self(self, node->left);\n        order.push_back(node->val);\n        self(self, node->right);\n    };\n    visit(visit, root);\n    if (order != vector<int>{1, 2, 3, 4}) throw runtime_error(\"BST inorder keys\");\n    shapes.insert(treeValues(root));\n}\nif (trees.size() != 14 || shapes.size() != 14) throw runtime_error(\"BST shapes\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 376,
+    "body": "vector<int> nums{1, 1, 2, 3, 3, 2, 1, 1, 5};\nif (Solution().wiggleMaxLength(nums) != 4) throw runtime_error(\"ties and turns\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 347,
+    "body": "vector<int> nums{4, 4, 4, -1, -1, 6};\nauto result = Solution().topKFrequent(nums, 2);\nranges::sort(result);\nif (result != vector<int>{-1, 4}) throw runtime_error(\"top frequencies\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 767,
+    "body": "Solution solver;\nfor (string input : {\"aab\", \"aaabbcc\", \"abc\", \"zzzzaabb\"}) {\n    auto result = solver.reorganizeString(input);\n    auto sorted = result;\n    ranges::sort(sorted);\n    ranges::sort(input);\n    if (sorted != input || adjacent_find(result.begin(), result.end()) != result.end())\n        throw runtime_error(\"valid rearrangement\");\n}\nif (!solver.reorganizeString(\"aaaab\").empty()) throw runtime_error(\"infeasible arrangement\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 621,
+    "body": "mt19937 rng(621);\nSolution solver;\nfor (int trial = 0; trial < 300; ++trial) {\n    vector<char> tasks;\n    array<int, 6> counts{};\n    for (int i = 0, size = 1 + rng() % 35; i < size; ++i) {\n        int type = rng() % counts.size();\n        tasks.push_back('A' + type);\n        ++counts[type];\n    }\n    int cooldown = rng() % 10;\n    int largest = *ranges::max_element(counts);\n    int target = max(static_cast<int>(tasks.size()),\n                     (largest - 1) * (cooldown + 1) + static_cast<int>(ranges::count(counts, largest)));\n    if (solver.leastInterval(tasks, cooldown) != target) throw runtime_error(\"cooldown bound\");\n}\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 2336,
+    "body": "SmallestInfiniteSet values;\nvalues.addBack(5);\nif (values.popSmallest() != 1 || values.popSmallest() != 2)\n    throw runtime_error(\"untouched tail\");\nvalues.addBack(2);\nvalues.addBack(1);\nvalues.addBack(2);\nif (values.popSmallest() != 1 || values.popSmallest() != 2 || values.popSmallest() != 3)\n    throw runtime_error(\"restored values and deduplication\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 2353,
+    "body": "vector<string> foods{\"carrot\", \"corn\", \"apple\", \"fig\"}, cuisines{\"a\", \"a\", \"a\", \"b\"};\nvector<int> ratings{9, 8, 8, 9};\nFoodRatings values(foods, cuisines, ratings);\nif (values.highestRated(\"a\") != \"carrot\") throw runtime_error(\"initial ranking\");\nvalues.changeRating(\"carrot\", 1);\nif (values.highestRated(\"a\") != \"apple\" || values.highestRated(\"b\") != \"fig\")\n    throw runtime_error(\"ties and stale rankings\");\nvalues.changeRating(\"corn\", 10);\nif (values.highestRated(\"a\") != \"corn\") throw runtime_error(\"promotion\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 2642,
+    "body": "vector<vector<int>> edges{{0, 1, 7}, {1, 2, 8}};\nGraph graph(4, edges);\nif (graph.shortestPath(0, 2) != 15 || graph.shortestPath(2, 0) != -1)\n    throw runtime_error(\"directed paths\");\ngraph.addEdge({0, 3, 1});\ngraph.addEdge({3, 2, 2});\nif (graph.shortestPath(0, 2) != 3 || graph.shortestPath(3, 3) != 0)\n    throw runtime_error(\"updated paths\");\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 1438,
+    "body": "mt19937 rng(1438);\nSolution solver;\nfor (int trial = 0; trial < 300; ++trial) {\n    vector<int> nums(1 + rng() % 25);\n    for (int& value : nums) value = 1 + rng() % 15;\n    int limit = rng() % 10, best = 0;\n    for (int left = 0; left < nums.size(); ++left) {\n        int low = nums[left], high = low;\n        for (int right = left; right < nums.size(); ++right) {\n            low = min(low, nums[right]);\n            high = max(high, nums[right]);\n            if (high - low <= limit) best = max(best, right - left + 1);\n        }\n    }\n    if (solver.longestSubarray(nums, limit) != best) throw runtime_error(\"window enumeration\");\n}\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 480,
+    "body": "mt19937 rng(480);\nSolution solver;\nfor (int trial = 0; trial < 300; ++trial) {\n    vector<int> nums(1 + rng() % 35);\n    for (int& value : nums) value = static_cast<int>(rng() % 9) - 4;\n    nums.front() = INT_MIN;\n    nums.back() = INT_MAX;\n    int k = 1 + rng() % nums.size();\n    vector<double> expected;\n    for (int left = 0; left + k <= nums.size(); ++left) {\n        vector<int> window(nums.begin() + left, nums.begin() + left + k);\n        ranges::sort(window);\n        expected.push_back((static_cast<double>(window[(k - 1) / 2]) + window[k / 2]) / 2);\n    }\n    if (solver.medianSlidingWindow(nums, k) != expected) throw runtime_error(\"sorted window medians\");\n}\n",
+    "input": "Category solution regression",
+    "output": "Matches independent oracle or structural invariants"
+  },
+  {
+    "id": 729,
+    "body": "MyCalendar calendar;\nif (!calendar.book(20, 30) || !calendar.book(10, 20) || !calendar.book(30, 40) ||\n    calendar.book(9, 11) || calendar.book(19, 21) || calendar.book(20, 30) ||\n    calendar.book(35, 45) || !calendar.book(40, 45))\n    throw runtime_error(\"calendar overlap and endpoint boundaries\");\n",
+    "input": "Category solution regression",
+    "output": "Matches half-open reservation semantics"
   }
 ]

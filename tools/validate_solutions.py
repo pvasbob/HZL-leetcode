@@ -50,6 +50,7 @@ def extract():
         raise ValueError(f'Expected 12 category files; found {len(files)}')
     found, snippets, preamble = [], {}, None
     for path in files:
+        category = int(path.name[:2])
         text = path.read_text()
         blocks = re.findall(r'```cpp\n(.*?)\n```', text, re.S)
         if preamble is None:
@@ -72,9 +73,10 @@ def extract():
             code = re.findall(r'```cpp\n(.*?)\n```', section, re.S)
             if len(code) != 1:
                 raise ValueError(f'LC {problem}: expected one complete submission')
-            if problem in snippets and snippets[problem] != code[0]:
-                raise ValueError(f'LC {problem}: inconsistent repeated submission')
-            snippets[problem] = code[0]
+            key = (category, problem)
+            if key in snippets:
+                raise ValueError(f'{path}: repeated entry for LC {problem}')
+            snippets[key] = code[0]
     if found != expected:
         raise ValueError('Problem IDs/order differ from the original list')
     return snippets, preamble
@@ -86,9 +88,17 @@ def main():
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
     snippets, preamble = extract()
-    print(f'Coverage: 12 files, 600 entries, {len(snippets)} unique submissions.', flush=True)
+    problems = {problem for _, problem in snippets}
+    print(f'Coverage: 12 files, {len(snippets)} entries, {len(problems)} distinct problems.', flush=True)
     if args.only is not None:
-        snippets = {i: snippets[i] for i in args.only}
+        unknown = set(args.only) - problems
+        if unknown:
+            parser.error(f'Unknown problem IDs: {sorted(unknown)}')
+        snippets = {key: code for key, code in snippets.items() if key[1] in args.only}
+    unique = {}
+    for key, code in snippets.items():
+        unique.setdefault((key[1], code), []).append(key)
+    submissions = [(keys, code) for (_, code), keys in unique.items()]
     with tempfile.TemporaryDirectory(prefix='hzl-cpp20-') as folder:
         temp = Path(folder)
         header = temp / 'preamble.hpp'
@@ -97,22 +107,24 @@ def main():
         if setup.returncode:
             raise RuntimeError(setup.stderr)
         def check(item):
-            number, code = item
-            path = temp / f'lc_{number}.cpp'
+            keys, code = item
+            category, problem = keys[0]
+            path = temp / f'cat_{category}_lc_{problem}.cpp'
             path.write_text('#include "preamble.hpp"\n' + STUBS + '\n' + code + '\n')
             result = subprocess.run(['g++', '-std=c++20', '-pedantic-errors', '-fsyntax-only', '-fmax-errors=8', str(path)], capture_output=True, text=True)
-            return number, result.returncode, result.stderr.replace(str(temp) + '/', '')
+            return keys, result.returncode, result.stderr.replace(str(temp) + '/', '')
         failures = {}
         done = 0
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
-            for number, status, message in executor.map(check, sorted(snippets.items())):
-                done += 1
+            for keys, status, message in executor.map(check, submissions):
+                done += len(keys)
                 if status:
-                    failures[number] = message
-                    print(f'FAIL LC {number}:\n{message}', flush=True)
-                elif done % 50 == 0:
+                    for category, problem in keys:
+                        failures[f'{category:02d}/LC {problem}'] = message
+                    print(f'FAIL {keys}:\n{message}', flush=True)
+                elif done // 50 > (done - len(keys)) // 50:
                     print(f'Checked {done}/{len(snippets)}', flush=True)
-        report = {'checked': len(snippets), 'passed': len(snippets)-len(failures), 'failures': failures}
+        report = {'checked': len(snippets), 'passed': len(snippets)-len(failures), 'distinct_submissions': len(submissions), 'failures': failures}
         if args.report:
             args.report.write_text(json.dumps(report, indent=2) + '\n')
         print(f'Compilation: {report["passed"]}/{report["checked"]} passed.', flush=True)

@@ -1,6 +1,6 @@
 # 2. Hash Table — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -261,11 +261,7 @@ Given two strings `s` and `t`, return `true` if `t` is an anagram of `s`, and `f
 
 ### Approach and complexity
 
-We first determine whether the length of the two strings is equal. If they are not equal, the characters in the two strings must be different, so return `false`.
-
-Otherwise, we use a hash table or an array of length $26$ to record the number of times each character appears in the string $s$, and then traverse the other string $t$. Each time we traverse a character, we subtract the number of times the corresponding character appears in the hash table by one. If the number of times after subtraction is less than $0$, the number of times the character appears in the two strings is different, return `false`. If after traversing the two strings, all the character counts in the hash table are $0$, it means that the characters in the two strings appear the same number of times, return `true`.
-
-The time complexity is $O(n)$, and the space complexity is $O(C)$, where $n$ is the length of the string; and $C$ is the size of the character set, which is $C=26$ in this problem.
+Use a hash table to count the net character frequency across the two strings. Equal lengths and all zero net counts imply an anagram. Expected time O(n), space O(A) for A distinct characters.
 
 ### C++20 solution
 
@@ -273,15 +269,11 @@ The time complexity is $O(n)$, and the space complexity is $O(C)$, where $n$ is 
 class Solution {
 public:
     bool isAnagram(string s, string t) {
-        if (s.size() != t.size()) {
-            return false;
-        }
-        vector<int> cnt(26);
-        for (int i = 0; i < s.size(); ++i) {
-            ++cnt[s[i] - 'a'];
-            --cnt[t[i] - 'a'];
-        }
-        return all_of(cnt.begin(), cnt.end(), [](int x) { return x == 0; });
+        if (s.size() != t.size()) return false;
+        unordered_map<char, int> balance;
+        for (char ch : s) ++balance[ch];
+        for (char ch : t) --balance[ch];
+        return ranges::all_of(balance, [](const auto& entry) { return entry.second == 0; });
     }
 };
 ```
@@ -451,13 +443,7 @@ Given a string `s`, find the length of the **longest** **substring** without dup
 
 ### Approach and complexity
 
-We can use two pointers $l$ and $r$ to maintain a sliding window that always satisfies the condition of having no repeating characters within the window. Initially, both $l$ and $r$ point to the first character of the string. We use a hash table or an array of length $128$ called $\textit{cnt}$ to record the number of occurrences of each character, where $\textit{cnt}[c]$ represents the number of occurrences of character $c$.
-
-Next, we move the right pointer $r$ one step at a time. Each time we move it, we increment the value of $\textit{cnt}[s[r]]$ by $1$, and then check if the value of $\textit{cnt}[s[r]]$ is greater than $1$ within the current window $[l, r]$. If it is greater than $1$, it means there are repeating characters within the current window, and we need to move the left pointer $l$ until there are no repeating characters within the window. Then, we update the answer $\textit{ans} = \max(\textit{ans}, r - l + 1)$.
-
-Finally, we return the answer $\textit{ans}$.
-
-The time complexity is $O(n)$, and the space complexity is $O(|\Sigma|)$, where $n$ is the length of the string, and $\Sigma$ represents the character set, and the size of $\Sigma$ is $128$.
+Hash each character to its most recent index. A repeated character inside the current window moves its left edge just past that previous occurrence. Expected time O(n), space O(A) for A distinct characters.
 
 ### C++20 solution
 
@@ -465,16 +451,17 @@ The time complexity is $O(n)$, and the space complexity is $O(|\Sigma|)$, where 
 class Solution {
 public:
     int lengthOfLongestSubstring(string s) {
-        int cnt[128]{};
-        int ans = 0, n = s.size();
-        for (int l = 0, r = 0; r < n; ++r) {
-            ++cnt[s[r]];
-            while (cnt[s[r]] > 1) {
-                --cnt[s[l++]];
+        unordered_map<char, int> last;
+        int left = 0, longest = 0;
+        for (int right = 0; right < s.size(); ++right) {
+            auto [it, inserted] = last.try_emplace(s[right], right);
+            if (!inserted) {
+                left = max(left, it->second + 1);
+                it->second = right;
             }
-            ans = max(ans, r - l + 1);
+            longest = max(longest, right - left + 1);
         }
-        return ans;
+        return longest;
     }
 };
 ```
@@ -512,15 +499,7 @@ Determine if a `9 x 9` Sudoku board is valid. Only the filled cells need to be v
 
 ### Approach and complexity
 
-The valid sudoku satisfies the following three conditions:
-
-- The digits are not repeated in each row;
-- The digits are not repeated in each column;
-- The digits are not repeated in each $3 \times 3$ box.
-
-Traverse the sudoku, for each digit, check whether the row, column and $3 \times 3$ box it is in have appeared the digit. If it is, return `false`. If the traversal is over, return `true`.
-
-The time complexity is $O(C)$, and the space complexity is $O(C)$, where $C$ is the number of empty spaces in the sudoku. In this question, $C=81$.
+Hash seen digits separately for each row, column and box. A failed insertion in any of the three sets identifies a repeated digit. For a generalized b-by-b board, expected time O(b²), space O(b²).
 
 ### C++20 solution
 
@@ -528,21 +507,14 @@ The time complexity is $O(C)$, and the space complexity is $O(C)$, where $C$ is 
 class Solution {
 public:
     bool isValidSudoku(vector<vector<char>>& board) {
-        vector<vector<bool>> row(9, vector<bool>(9, false));
-        vector<vector<bool>> col(9, vector<bool>(9, false));
-        vector<vector<bool>> sub(9, vector<bool>(9, false));
-        for (int i = 0; i < 9; ++i) {
-            for (int j = 0; j < 9; ++j) {
-                char c = board[i][j];
-                if (c == '.') continue;
-                int num = c - '0' - 1;
-                int k = i / 3 * 3 + j / 3;
-                if (row[i][num] || col[j][num] || sub[k][num]) {
-                    return false;
-                }
-                row[i][num] = true;
-                col[j][num] = true;
-                sub[k][num] = true;
+        array<unordered_set<char>, 9> rows, columns, boxes;
+        for (int row = 0; row < 9; ++row) {
+            for (int col = 0; col < 9; ++col) {
+                char digit = board[row][col];
+                if (digit == '.') continue;
+                int box = 3 * (row / 3) + col / 3;
+                if (!rows[row].insert(digit).second || !columns[col].insert(digit).second ||
+                    !boxes[box].insert(digit).second) return false;
             }
         }
         return true;
@@ -575,11 +547,7 @@ All occurrences of a character must be replaced with another character while pre
 
 ### Approach and complexity
 
-We can use two hash tables or arrays $d_1$ and $d_2$ to record the character mapping relationship between $s$ and $t$.
-
-Traverse $s$ and $t$, if the corresponding character mapping relationships in $d_1$ and $d_2$ are different, return `false`, otherwise update the corresponding character mapping relationships in $d_1$ and $d_2$. After the traversal is complete, it means that $s$ and $t$ are isomorphic, and return `true`.
-
-The time complexity is $O(n)$, and the space complexity is $O(C)$, where $n$ is the length of the string $s$; and $C$ is the size of the character set, which is $C = 256$ in this problem.
+Use two hash tables to maintain the forward and reverse character mappings. Reject any pair inconsistent with an existing mapping. Expected time O(n), space O(A) for the number of distinct characters.
 
 ### C++20 solution
 
@@ -587,15 +555,11 @@ The time complexity is $O(n)$, and the space complexity is $O(C)$, where $n$ is 
 class Solution {
 public:
     bool isIsomorphic(string s, string t) {
-        int d1[256]{};
-        int d2[256]{};
-        int n = s.size();
-        for (int i = 0; i < n; ++i) {
-            char a = s[i], b = t[i];
-            if (d1[a] != d2[b]) {
-                return false;
-            }
-            d1[a] = d2[b] = i + 1;
+        unordered_map<char, char> forward, reverse;
+        for (int i = 0; i < s.size(); ++i) {
+            auto from = forward.try_emplace(s[i], t[i]).first;
+            auto to = reverse.try_emplace(t[i], s[i]).first;
+            if (from->second != t[i] || to->second != s[i]) return false;
         }
         return true;
     }
@@ -696,11 +660,7 @@ Each letter in `magazine` can only be used once in `ransomNote`.
 
 ### Approach and complexity
 
-We can use a hash table or an array $\textit{cnt}$ of length $26$ to record the number of times each character appears in the string `magazine`. Then traverse the string `ransomNote`, for each character $c$ in it, we decrease the number of $c$ by $1$ in $\textit{cnt}$. If the number of $c$ is less than $0$ after the decrease, it means that the number of $c$ in `magazine` is not enough, so it cannot be composed of `ransomNote`, just return $\textit{false}$.
-
-Otherwise, after the traversal, it means that each character in `ransomNote` can be found in `magazine`. Therefore, return $\textit{true}$.
-
-The time complexity is $O(m + n)$, and the space complexity is $O(C)$, where $m$ and $n$ are the lengths of the strings $\textit{ransomNote}$ and $\textit{magazine}$ respectively; and $C$ is the size of the character set, which is $26$ in this question.
+Count available letters in a hash table and consume one occurrence for each ransom-note letter. Any negative remaining count means the letter supply was insufficient. Expected time O(n+m), space O(A) for A distinct characters.
 
 ### C++20 solution
 
@@ -708,15 +668,10 @@ The time complexity is $O(m + n)$, and the space complexity is $O(C)$, where $m$
 class Solution {
 public:
     bool canConstruct(string ransomNote, string magazine) {
-        int cnt[26]{};
-        for (char& c : magazine) {
-            ++cnt[c - 'a'];
-        }
-        for (char& c : ransomNote) {
-            if (--cnt[c - 'a'] < 0) {
-                return false;
-            }
-        }
+        unordered_map<char, int> remaining;
+        for (char ch : magazine) ++remaining[ch];
+        for (char ch : ransomNote)
+            if (--remaining[ch] < 0) return false;
         return true;
     }
 };
@@ -741,11 +696,7 @@ Given a string `s`, find the **first** non-repeating character in it and return 
 
 ### Approach and complexity
 
-We use a hash table or an array of length $26$ $\textit{cnt}$ to store the frequency of each character. Then, we traverse each character $s[i]$ from the beginning. If $\textit{cnt}[s[i]]$ is $1$, we return $i$.
-
-If no such character is found after the traversal, we return $-1$.
-
-The time complexity is $O(n)$, and the space complexity is $O(|\Sigma|)$, where $n$ is the length of the string, and $\Sigma$ is the character set. In this problem, the character set consists of lowercase letters, so $|\Sigma|=26$.
+Count character occurrences in a hash table, then scan the input in order for the first character with count one. Expected time O(n), space O(A) for A distinct characters.
 
 ### C++20 solution
 
@@ -753,16 +704,10 @@ The time complexity is $O(n)$, and the space complexity is $O(|\Sigma|)$, where 
 class Solution {
 public:
     int firstUniqChar(string s) {
-        int cnt[26]{};
-        for (char& c : s) {
-            ++cnt[c - 'a'];
-        }
-        int n = s.size();
-        for (int i = 0; i < n; ++i) {
-            if (cnt[s[i] - 'a'] == 1) {
-                return i;
-            }
-        }
+        unordered_map<char, int> count;
+        for (char ch : s) ++count[ch];
+        for (int i = 0; i < s.size(); ++i)
+            if (count.at(s[i]) == 1) return i;
         return -1;
     }
 };
@@ -841,11 +786,7 @@ Given two integer arrays `nums1` and `nums2`, return an array of their intersect
 
 ### Approach and complexity
 
-First, we use a hash table or an array $s$ of length $1001$ to record the elements that appear in the array $\textit{nums1}$. Then, we iterate through each element in the array $\textit{nums2}$. If an element $x$ is in $s$, we add $x$ to the answer and remove $x$ from $s$.
-
-After the iteration is finished, we return the answer array.
-
-The time complexity is $O(n+m)$, and the space complexity is $O(n)$, where $n$ and $m$ are the lengths of the arrays $\textit{nums1}$ and $\textit{nums2}$, respectively.
+Hash the distinct values of the first array. When visiting the second array, erase each matching value immediately so it can enter the output only once. Expected time O(n+m), space O(n).
 
 ### C++20 solution
 
@@ -853,19 +794,11 @@ The time complexity is $O(n+m)$, and the space complexity is $O(n)$, where $n$ a
 class Solution {
 public:
     vector<int> intersection(vector<int>& nums1, vector<int>& nums2) {
-        bool s[1001];
-        memset(s, false, sizeof(s));
-        for (int x : nums1) {
-            s[x] = true;
-        }
-        vector<int> ans;
-        for (int x : nums2) {
-            if (s[x]) {
-                ans.push_back(x);
-                s[x] = false;
-            }
-        }
-        return ans;
+        unordered_set<int> remaining(nums1.begin(), nums1.end());
+        vector<int> result;
+        for (int value : nums2)
+            if (remaining.erase(value)) result.push_back(value);
+        return result;
     }
 };
 ```
@@ -1047,9 +980,7 @@ Given two strings `s` and `p`, return an array of all the start indices of `p`'s
 
 ### Approach and complexity
 
-Maintain counts for a fixed-length sliding window and the pattern. When their 26 frequencies match, record the window start, then slide one character.
-
-Time O(n+m) for a fixed 26-letter alphabet; auxiliary space O(1), excluding output.
+Hash the remaining demand for each pattern character. Adjust the count of unmet occurrences as characters enter and leave the fixed-length window. A full window with zero missing occurrences matches the pattern. Expected time O(n+m), space O(A) for A distinct characters.
 
 ### C++20 solution
 
@@ -1057,27 +988,16 @@ Time O(n+m) for a fixed 26-letter alphabet; auxiliary space O(1), excluding outp
 class Solution {
 public:
     vector<int> findAnagrams(string s, string p) {
-        int m = s.size(), n = p.size();
-        vector<int> ans;
-        if (m < n) {
-            return ans;
+        vector<int> result;
+        unordered_map<char, int> demand;
+        int length = p.size(), missing = length;
+        for (char ch : p) ++demand[ch];
+        for (int right = 0; right < s.size(); ++right) {
+            if (demand[s[right]]-- > 0) --missing;
+            if (right >= length && ++demand[s[right - length]] > 0) ++missing;
+            if (right + 1 >= length && missing == 0) result.push_back(right + 1 - length);
         }
-        vector<int> cnt1(26);
-        for (char& c : p) {
-            ++cnt1[c - 'a'];
-        }
-        vector<int> cnt2(26);
-        for (int i = 0; i < n - 1; ++i) {
-            ++cnt2[s[i] - 'a'];
-        }
-        for (int i = n - 1; i < m; ++i) {
-            ++cnt2[s[i] - 'a'];
-            if (cnt1 == cnt2) {
-                ans.push_back(i - n + 1);
-            }
-            --cnt2[s[i - n + 1] - 'a'];
-        }
-        return ans;
+        return result;
     }
 };
 ```
@@ -1103,13 +1023,7 @@ In other words, return `true` if one of `s1`'s permutations is the substring of 
 
 ### Approach and complexity
 
-We use an array $\textit{cnt}$ to record the characters and their counts that need to be matched, and a variable $\textit{need}$ to record the number of different characters that still need to be matched. Initially, $\textit{cnt}$ contains the character counts from the string $\textit{s1}$, and $\textit{need}$ is the number of different characters in $\textit{s1}$.
-
-Then we traverse the string $\textit{s2}$. For each character, we decrement its corresponding value in $\textit{cnt}$. If the decremented value equals $0$, it means the current character's count in $\textit{s1}$ is satisfied, and we decrement $\textit{need}$. If the current index $i$ is greater than or equal to the length of $\textit{s1}$, we need to increment the corresponding value in $\textit{cnt}$ for $\textit{s2}[i-\textit{s1}]$. If the incremented value equals $1$, it means the current character's count in $\textit{s1}$ is no longer satisfied, and we increment $\textit{need}$. During the traversal, if the value of $\textit{need}$ equals $0$, it means all character counts are satisfied, and we have found a valid substring, so we return $\textit{true}$.
-
-Otherwise, if the traversal ends without finding a valid substring, we return $\textit{false}$.
-
-The time complexity is $O(m + n)$, and the space complexity is $O(|\Sigma|)$, where $m$ and $n$ are the lengths of strings $\textit{s1}$ and $\textit{s2}$, respectively, and $\Sigma$ is the character set. In this problem, the character set is lowercase letters, so the space complexity is constant.
+Hash the remaining demand for each pattern character. Adjust the count of unmet occurrences as characters enter and leave the fixed-length window. A full window with zero missing occurrences matches the pattern. Expected time O(n+m), space O(A) for A distinct characters.
 
 ### C++20 solution
 
@@ -1117,28 +1031,13 @@ The time complexity is $O(m + n)$, and the space complexity is $O(|\Sigma|)$, wh
 class Solution {
 public:
     bool checkInclusion(string s1, string s2) {
-        int need = 0;
-        int cnt[26]{};
-        for (char c : s1) {
-            if (++cnt[c - 'a'] == 1) {
-                ++need;
-            }
-        }
-        int m = s1.size(), n = s2.size();
-        for (int i = 0; i < n; ++i) {
-            int c = s2[i] - 'a';
-            if (--cnt[c] == 0) {
-                --need;
-            }
-            if (i >= m) {
-                c = s2[i - m] - 'a';
-                if (++cnt[c] == 1) {
-                    ++need;
-                }
-            }
-            if (need == 0) {
-                return true;
-            }
+        unordered_map<char, int> demand;
+        int length = s1.size(), missing = length;
+        for (char ch : s1) ++demand[ch];
+        for (int right = 0; right < s2.size(); ++right) {
+            if (demand[s2[right]]-- > 0) --missing;
+            if (right >= length && ++demand[s2[right - length]] > 0) ++missing;
+            if (right + 1 >= length && missing == 0) return true;
         }
         return false;
     }
@@ -1172,18 +1071,7 @@ The testcases will be generated such that the answer is **unique**.
 
 ### Approach and complexity
 
-We use a hash table or array $\textit{need}$ to count the occurrences of each character in string $t$, and another hash table or array $\textit{window}$ to count the occurrences of each character in the sliding window. Additionally, we define two pointers $l$ and $r$ to point to the left and right boundaries of the window, a variable $\textit{cnt}$ to represent how many characters from $t$ are already included in the window, and variables $k$ and $mi$ to represent the starting position and length of the minimum window substring.
-
-We traverse the string $s$ from left to right. For the current character $s[r]$:
-
-- We add it to the window, i.e., $\textit{window}[s[r]] = \textit{window}[s[r]] + 1$. If $\textit{need}[s[r]] \geq \textit{window}[s[r]]$, it means $s[r]$ is a "necessary character", and we increment $\textit{cnt}$ by one.
-- If $\textit{cnt}$ equals the length of $t$, it means the window already contains all characters from $t$, and we can try to update the starting position and length of the minimum window substring. If $r - l + 1 < mi$, it means the current window represents a shorter substring, so we update $mi = r - l + 1$ and $k = l$.
-- Then, we try to move the left boundary $l$. If $\textit{need}[s[l]] \geq \textit{window}[s[l]]$, it means $s[l]$ is a "necessary character", and moving the left boundary will remove $s[l]$ from the window. Therefore, we need to decrement $\textit{cnt}$ by one, update $\textit{window}[s[l]] = \textit{window}[s[l]] - 1$, and move $l$ one position to the right.
-- If $\textit{cnt}$ is not equal to the length of $t$, it means the window does not yet contain all characters from $t$, so we do not need to move the left boundary. Instead, we move $r$ one position to the right and continue traversing.
-
-After the traversal, if no minimum window substring is found, return an empty string. Otherwise, return $s[k:k+mi]$.
-
-The time complexity is $O(m + n)$, and the space complexity is $O(|\Sigma|)$, where $m$ and $n$ are the lengths of strings $s$ and $t$, respectively; and $|\Sigma|$ is the size of the character set, which is $128$ in this problem.
+Hash remaining counts for the target characters. Expand until all target occurrences are covered, then shrink from the left while coverage remains and record the smallest valid window. Expected time O(n+m), space O(A) for A distinct characters.
 
 ### C++20 solution
 
@@ -1191,37 +1079,20 @@ The time complexity is $O(m + n)$, and the space complexity is $O(|\Sigma|)$, wh
 class Solution {
 public:
     string minWindow(string s, string t) {
-        vector<int> need(128, 0);
-        vector<int> window(128, 0);
-        for (char c : t) {
-            ++need[c];
-        }
-
-        int m = s.length(), n = t.length();
-        int k = -1, mi = m + 1, cnt = 0;
-
-        for (int l = 0, r = 0; r < m; ++r) {
-            char c = s[r];
-            if (++window[c] <= need[c]) {
-                ++cnt;
-            }
-
-            while (cnt == n) {
-                if (r - l + 1 < mi) {
-                    mi = r - l + 1;
-                    k = l;
+        unordered_map<char, int> demand;
+        for (char ch : t) ++demand[ch];
+        int missing = t.size(), start = 0, best = s.size() + 1;
+        for (int left = 0, right = 0; right < s.size(); ++right) {
+            if (demand[s[right]]-- > 0) --missing;
+            while (missing == 0) {
+                if (right - left + 1 < best) {
+                    start = left;
+                    best = right - left + 1;
                 }
-
-                c = s[l];
-                if (window[c] <= need[c]) {
-                    --cnt;
-                }
-                --window[c];
-                ++l;
+                if (++demand[s[left++]] > 0) ++missing;
             }
         }
-
-        return k < 0 ? "" : s.substr(k, mi);
+        return best > s.size() ? "" : s.substr(start, best);
     }
 };
 ```
@@ -1390,33 +1261,27 @@ Implement `MyHashSet` class:
 
 ### Approach and complexity
 
-Directly create an array of size $1000001$, initially with each element set to `false`, indicating that the element does not exist in the hash set.
-
-When adding an element to the hash set, set the corresponding position in the array to `true`; when deleting an element, set the corresponding position in the array to `false`; when checking if an element exists, directly return the value at the corresponding position in the array.
-
-The time complexity of the above operations is $O(1)$.
+Hash each key to a bucket and resolve collisions by scanning that bucket’s chain. Each operation costs O(1+b) for chain length b. For keys up to 10⁶, 1009 buckets keep chains below 1000 entries. Space O(B+n) for B buckets and n stored keys.
 
 ### C++20 solution
 
 ```cpp
 class MyHashSet {
+    static constexpr int bucketCount = 1009;
+    array<list<int>, bucketCount> buckets;
 public:
-    bool data[1000001];
-
-    MyHashSet() {
-        memset(data, false, sizeof data);
-    }
-
     void add(int key) {
-        data[key] = true;
+        auto& bucket = buckets[key % bucketCount];
+        if (ranges::find(bucket, key) == bucket.end()) bucket.push_front(key);
     }
 
     void remove(int key) {
-        data[key] = false;
+        buckets[key % bucketCount].remove(key);
     }
 
     bool contains(int key) {
-        return data[key];
+        const auto& bucket = buckets[key % bucketCount];
+        return ranges::find(bucket, key) != bucket.end();
     }
 };
 ```
@@ -1450,31 +1315,32 @@ Implement the `MyHashMap` class:
 
 ### Approach and complexity
 
-The key domain is bounded by 10⁶. Direct-address storage uses the key as its index, with −1 representing no mapping.
-
-Each operation O(1); initialization and persistent storage O(U), U=1000001.
+Hash each key to a bucket and scan only that bucket’s chain of key-value pairs. Update a matching pair in place and insert a new pair if absent. Each operation costs O(1+b) for chain length b. Space O(B+n) for B buckets and n stored keys.
 
 ### C++20 solution
 
 ```cpp
 class MyHashMap {
+    static constexpr int bucketCount = 1009;
+    array<list<pair<int, int>>, bucketCount> buckets;
 public:
-    int data[1000001];
-
-    MyHashMap() {
-        memset(data, -1, sizeof data);
-    }
-
     void put(int key, int value) {
-        data[key] = value;
+        auto& bucket = buckets[key % bucketCount];
+        auto entry = ranges::find(bucket, key, &pair<int, int>::first);
+        if (entry == bucket.end()) bucket.emplace_front(key, value);
+        else entry->second = value;
     }
 
     int get(int key) {
-        return data[key];
+        const auto& bucket = buckets[key % bucketCount];
+        auto entry = ranges::find(bucket, key, &pair<int, int>::first);
+        return entry == bucket.end() ? -1 : entry->second;
     }
 
     void remove(int key) {
-        data[key] = -1;
+        auto& bucket = buckets[key % bucketCount];
+        auto entry = ranges::find(bucket, key, &pair<int, int>::first);
+        if (entry != bucket.end()) bucket.erase(entry);
     }
 };
 ```
@@ -1856,15 +1722,7 @@ Letters are **case sensitive**, for example, `"Aa"` is not considered a palindro
 
 ### Approach and complexity
 
-A valid palindrome string can have at most one character that appears an odd number of times, and the rest of the characters appear an even number of times.
-
-Therefore, we can first traverse the string $s$, count the number of occurrences of each character, and record it in an array or hash table $\textit{cnt}$.
-
-Then, we traverse $\textit{cnt}$, for each count $v$, we divide $v$ by 2, take the integer part, multiply by 2, and add it to the answer $\textit{ans}$.
-
-Finally, if the answer is less than the length of the string $s$, we increment the answer by one and return $\textit{ans}$.
-
-The time complexity is $O(n + |\Sigma|)$, and the space complexity is $O(|\Sigma|)$, where $n$ is the length of the string $s$, and $|\Sigma|$ is the size of the character set. In this problem, $|\Sigma| = 128$.
+Hash letter frequencies. Each frequency contributes its largest even part for mirrored pairs. Any leftover character can be used once as the center. Expected time O(n), space O(A) for A distinct characters.
 
 ### C++20 solution
 
@@ -1872,16 +1730,11 @@ The time complexity is $O(n + |\Sigma|)$, and the space complexity is $O(|\Sigma
 class Solution {
 public:
     int longestPalindrome(string s) {
-        int cnt[128]{};
-        for (char c : s) {
-            ++cnt[c];
-        }
-        int ans = 0;
-        for (int v : cnt) {
-            ans += v / 2 * 2;
-        }
-        ans += ans < s.size();
-        return ans;
+        unordered_map<char, int> counts;
+        for (char ch : s) ++counts[ch];
+        int paired = 0;
+        for (auto [ch, count] : counts) paired += count - count % 2;
+        return paired + (paired < s.size());
     }
 };
 ```
@@ -2121,9 +1974,7 @@ A **subarray** is a contiguous part of the array.
 
 ### Approach and complexity
 
-Use two sliding windows: one excludes sums greater than goal and the other excludes sums at least goal. The difference in left boundaries counts starts producing exactly goal for each right endpoint.
-
-Time O(n); auxiliary space O(1). Nonnegative binary values are essential.
+Hash each prefix total to its earlier occurrence count. A subarray with the requested total corresponds to an earlier prefix equal to the current prefix minus that total. Expected time O(n), space O(n).
 
 ### C++20 solution
 
@@ -2131,17 +1982,15 @@ Time O(n); auxiliary space O(1). Nonnegative binary values are essential.
 class Solution {
 public:
     int numSubarraysWithSum(vector<int>& nums, int goal) {
-        int i1 = 0, i2 = 0, s1 = 0, s2 = 0, j = 0, ans = 0;
-        int n = nums.size();
-        while (j < n) {
-            s1 += nums[j];
-            s2 += nums[j];
-            while (i1 <= j && s1 > goal) s1 -= nums[i1++];
-            while (i2 <= j && s2 >= goal) s2 -= nums[i2++];
-            ans += i2 - i1;
-            ++j;
+        unordered_map<int, int> seen{{0, 1}};
+        int prefix = 0, result = 0;
+        for (int value : nums) {
+            prefix += value;
+            auto earlier = seen.find(prefix - goal);
+            if (earlier != seen.end()) result += earlier->second;
+            ++seen[prefix];
         }
-        return ans;
+        return result;
     }
 };
 ```
@@ -2169,9 +2018,7 @@ Return the number of **nice** sub-arrays.
 
 ### Approach and complexity
 
-The problem asks for the number of subarrays that contain exactly $k$ odd numbers. We can calculate the number of odd numbers $t$ in each prefix array and record it in an array or hash table $\textit{cnt}$. For each prefix array, we only need to find the number of prefix arrays with $t-k$ odd numbers, which is the number of subarrays ending with the current prefix array.
-
-The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is the length of the array $\textit{nums}$.
+Hash each prefix total to its earlier occurrence count. A subarray with the requested total corresponds to an earlier prefix equal to the current prefix minus that total. Expected time O(n), space O(n).
 
 ### C++20 solution
 
@@ -2179,18 +2026,15 @@ The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is 
 class Solution {
 public:
     int numberOfSubarrays(vector<int>& nums, int k) {
-        int n = nums.size();
-        vector<int> cnt(n + 1);
-        cnt[0] = 1;
-        int ans = 0, t = 0;
-        for (int& v : nums) {
-            t += v & 1;
-            if (t - k >= 0) {
-                ans += cnt[t - k];
-            }
-            cnt[t]++;
+        unordered_map<int, int> seen{{0, 1}};
+        int prefix = 0, result = 0;
+        for (int value : nums) {
+            prefix += value & 1;
+            auto earlier = seen.find(prefix - k);
+            if (earlier != seen.end()) result += earlier->second;
+            ++seen[prefix];
         }
-        return ans;
+        return result;
     }
 };
 ```
@@ -2385,18 +2229,7 @@ Given two strings, `word1` and `word2`, return `true` if `word1` and `word2` are
 
 ### Approach and complexity
 
-According to the problem description, two strings are close if they meet the following two conditions simultaneously:
-
-1. The strings `word1` and `word2` must contain the same types of letters.
-2. The arrays obtained by sorting the counts of all characters in `word1` and `word2` must be the same.
-
-Therefore, we can first use an array or hash table to count the occurrences of each letter in `word1` and `word2` respectively, and then compare whether they are the same. If they are not the same, return `false` early.
-
-Otherwise, we sort the corresponding counts, and then compare whether the counts at the corresponding positions are the same. If they are not the same, return `false`.
-
-At the end of the traversal, return `true`.
-
-The time complexity is $O(m + n + C \log C)$, and the space complexity is $O(C)$, where $m$ and $n$ are the lengths of the strings $\textit{word1}$ and $\textit{word2}$ respectively, and $C$ is the number of letter types. In this problem, $C=26$.
+Hash each word’s character counts. The words must have the same character set and the same multiset of frequencies. A second hash table checks the frequency multiset by balancing one word against the other. Expected time O(n+m), space O(A) for A distinct characters.
 
 ### C++20 solution
 
@@ -2404,22 +2237,18 @@ The time complexity is $O(m + n + C \log C)$, and the space complexity is $O(C)$
 class Solution {
 public:
     bool closeStrings(string word1, string word2) {
-        int cnt1[26]{};
-        int cnt2[26]{};
-        for (char& c : word1) {
-            ++cnt1[c - 'a'];
+        unordered_map<char, int> first, second;
+        for (char ch : word1) ++first[ch];
+        for (char ch : word2) ++second[ch];
+        if (first.size() != second.size()) return false;
+        unordered_map<int, int> frequencies;
+        for (auto [ch, count] : first) {
+            auto other = second.find(ch);
+            if (other == second.end()) return false;
+            ++frequencies[count];
+            --frequencies[other->second];
         }
-        for (char& c : word2) {
-            ++cnt2[c - 'a'];
-        }
-        for (int i = 0; i < 26; ++i) {
-            if ((cnt1[i] == 0) != (cnt2[i] == 0)) {
-                return false;
-            }
-        }
-        sort(cnt1, cnt1 + 26);
-        sort(cnt2, cnt2 + 26);
-        return equal(cnt1, cnt1 + 26, cnt2);
+        return ranges::all_of(frequencies, [](const auto& entry) { return entry.second == 0; });
     }
 };
 ```
@@ -2463,13 +2292,7 @@ The values in the two lists should be returned in **increasing** order.
 
 ### Approach and complexity
 
-We use a hash table $\textit{cnt}$ to record the number of matches each player has lost.
-
-Then we traverse the hash table, put the players who lost 0 matches into `ans[0]`, and put the players who lost 1 match into `ans[1]`.
-
-Finally, we sort `ans[0]` and `ans[1]` in ascending order and return the result.
-
-The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where $n$ is the number of matches.
+Register every player in a loss-count hash table, incrementing only the losing player for each match. Extract the zero- and one-loss groups and sort them for output. Expected time O(m + p log(p+1)), space O(p) for p players and m matches.
 
 ### C++20 solution
 
@@ -2477,20 +2300,16 @@ The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where 
 class Solution {
 public:
     vector<vector<int>> findWinners(vector<vector<int>>& matches) {
-        map<int, int> cnt;
-        for (auto& e : matches) {
-            if (!cnt.contains(e[0])) {
-                cnt[e[0]] = 0;
-            }
-            ++cnt[e[1]];
+        unordered_map<int, int> losses;
+        for (const auto& match : matches) {
+            losses.try_emplace(match[0], 0);
+            ++losses[match[1]];
         }
-        vector<vector<int>> ans(2);
-        for (auto& [x, v] : cnt) {
-            if (v < 2) {
-                ans[v].push_back(x);
-            }
-        }
-        return ans;
+        vector<vector<int>> result(2);
+        for (auto [player, count] : losses)
+            if (count < 2) result[count].push_back(player);
+        for (auto& group : result) ranges::sort(group);
+        return result;
     }
 };
 ```

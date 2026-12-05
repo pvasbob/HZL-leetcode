@@ -1,6 +1,6 @@
 # 9. Dynamic Programming — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -119,43 +119,7 @@ Each time you can either climb `1` or `2` steps. In how many distinct ways can y
 
 ### Approach and complexity
 
-We set $\textit{Fib}(n)$ to represent a $1 \times 2$ matrix $\begin{bmatrix} F_n & F_{n - 1} \end{bmatrix}$, where $F_n$ and $F_{n - 1}$ are the $n$-th and $(n - 1)$-th Fibonacci numbers respectively.
-
-We hope to derive $\textit{Fib}(n)$ based on $\textit{Fib}(n-1) = \begin{bmatrix} F_{n - 1} & F_{n - 2} \end{bmatrix}$. That is to say, we need a matrix $\textit{base}$, so that $\textit{Fib}(n - 1) \times \textit{base} = \textit{Fib}(n)$, that is:
-
-$$
-\begin{bmatrix}
-F_{n - 1} & F_{n - 2}
-\end{bmatrix} \times \textit{base} = \begin{bmatrix} F_n & F_{n - 1} \end{bmatrix}
-$$
-
-Since $F_n = F_{n - 1} + F_{n - 2}$, the first column of the matrix $\textit{base}$ is:
-
-$$
-\begin{bmatrix}
-1 \\
-1
-\end{bmatrix}
-$$
-
-The second column is:
-
-$$
-\begin{bmatrix}
-1 \\
-0
-\end{bmatrix}
-$$
-
-Therefore:
-
-$$
-\begin{bmatrix} F_{n - 1} & F_{n - 2} \end{bmatrix} \times \begin{bmatrix}1 & 1 \\ 1 & 0\end{bmatrix} = \begin{bmatrix} F_n & F_{n - 1} \end{bmatrix}
-$$
-
-We define the initial matrix $\textit{res} = \begin{bmatrix} 1 & 1 \end{bmatrix}$, then $F_n$ is equal to the first element of the first row of the result matrix of $\textit{res}$ multiplied by $\textit{base}^{n - 1}$. We can solve it using matrix quick power.
-
-The time complexity is $O(\log n)$, and the space complexity is $O(1)$.
+Let ways(i) count routes to step i. The last move comes from step i−1 or i−2, so add the two preceding counts and keep only those two states. Time O(n), space O(1).
 
 ### C++20 solution
 
@@ -163,34 +127,13 @@ The time complexity is $O(\log n)$, and the space complexity is $O(1)$.
 class Solution {
 public:
     int climbStairs(int n) {
-        vector<vector<long long>> a = {{1, 1}, {1, 0}};
-        return pow(a, n - 1)[0][0];
-    }
-
-private:
-    vector<vector<long long>> mul(vector<vector<long long>>& a, vector<vector<long long>>& b) {
-        int m = a.size(), n = b[0].size();
-        vector<vector<long long>> res(m, vector<long long>(n));
-        for (int i = 0; i < m; ++i) {
-            for (int j = 0; j < n; ++j) {
-                for (int k = 0; k < a[0].size(); ++k) {
-                    res[i][j] += a[i][k] * b[k][j];
-                }
-            }
+        int before = 1, current = 1;
+        for (int step = 2; step <= n; ++step) {
+            int next = before + current;
+            before = current;
+            current = next;
         }
-        return res;
-    }
-
-    vector<vector<long long>> pow(vector<vector<long long>>& a, int n) {
-        vector<vector<long long>> res = {{1, 1}, {0, 0}};
-        while (n) {
-            if (n & 1) {
-                res = mul(res, a);
-            }
-            a = mul(a, a);
-            n >>= 1;
-        }
-        return res;
+        return current;
     }
 };
 ```
@@ -306,9 +249,7 @@ Follow up: Can you come up with an algorithm that runs in `O(n log(n))` time com
 
 ### Approach and complexity
 
-Maintain tails[len−1], the smallest possible final value of an increasing subsequence of length len. Replace the first tail at least x; append when none exists. Smaller tails preserve all future extension opportunities. Use lower_bound rather than upper_bound for strictly increasing sequences.
-
-Time O(n log n); auxiliary space O(n).
+For each subsequence length, keep the smallest possible tail among the values processed so far. A smaller tail preserves all future extension options. Binary-search for the first tail at least as large as the incoming value, then improve that state or extend the longest subsequence. Time O(n log(n+1)), auxiliary space O(n).
 
 ### C++20 solution
 
@@ -317,10 +258,10 @@ class Solution {
 public:
     int lengthOfLIS(vector<int>& nums) {
         vector<int> tails;
-        for (int x : nums) {
-            auto it = ranges::lower_bound(tails, x);
-            if (it == tails.end()) tails.push_back(x);
-            else *it = x;
+        for (int value : nums) {
+            auto tail = ranges::lower_bound(tails, value);
+            if (tail == tails.end()) tails.push_back(value);
+            else *tail = value;
         }
         return tails.size();
     }
@@ -566,9 +507,7 @@ The test cases are generated so that the answer will be less than or equal to `2
 
 ### Approach and complexity
 
-A path consists of m−1 down moves and n−1 right moves. Choose the positions of the smaller move count using C(m+n−2,min(m−1,n−1)). Each incremental multiplication/division is exact; 64-bit intermediates are safe because the final answer fits signed int and m,n≤100.
-
-Time O(min(m,n)); auxiliary space O(1).
+The path count at each cell is the sum of counts from above and from the left. The first row and column each have one path to every cell. Reuse a single row along the smaller dimension. Time O(mn), space O(min(m,n)).
 
 ### C++20 solution
 
@@ -576,10 +515,12 @@ Time O(min(m,n)); auxiliary space O(1).
 class Solution {
 public:
     int uniquePaths(int m, int n) {
-        int k = min(m - 1, n - 1), total = m + n - 2;
-        long long paths = 1;
-        for (int i = 1; i <= k; ++i) paths = paths * (total - k + i) / i;
-        return static_cast<int>(paths);
+        if (m < n) swap(m, n);
+        vector<int> paths(n, 1);
+        for (int row = 1; row < m; ++row)
+            for (int col = 1; col < n; ++col)
+                paths[col] += paths[col - 1];
+        return paths.back();
     }
 };
 ```
@@ -959,26 +900,20 @@ A **perfect square** is an integer that is the square of an integer; in other wo
 
 ### Approach and complexity
 
-A perfect square needs one term. Remove factors of four; a remaining value congruent to seven modulo eight requires four squares (Legendre). Otherwise test whether two squares suffice; if not, Lagrange’s four-square theorem and the exclusion above guarantee exactly three.
-
-Time O(sqrt(n)); auxiliary space O(1).
+Set dp[0] to zero. For each total, try every possible last square and take one plus the smallest answer for the remaining total. Time O(n√n), space O(n).
 
 ### C++20 solution
 
 ```cpp
 class Solution {
-    bool square(int n) {
-        int root = static_cast<int>(sqrt(n));
-        return root * root == n;
-    }
 public:
     int numSquares(int n) {
-        if (square(n)) return 1;
-        int reduced = n;
-        while (reduced % 4 == 0) reduced /= 4;
-        if (reduced % 8 == 7) return 4;
-        for (int x = 1; x * x <= n; ++x) if (square(n - x * x)) return 2;
-        return 3;
+        vector<int> dp(n + 1, n);
+        dp[0] = 0;
+        for (int total = 1; total <= n; ++total)
+            for (int root = 1; root * root <= total; ++root)
+                dp[total] = min(dp[total], 1 + dp[total - root * root]);
+        return dp[n];
     }
 };
 ```
@@ -1572,37 +1507,27 @@ Given a string `s`, return the longest palindromic substring in `s`.
 
 ### Approach and complexity
 
-Interleave virtual separators with characters and maintain the rightmost known palindrome. Mirror radii give a safe initial radius inside that palindrome; expand only beyond known bounds. Each successful new boundary expansion advances the right boundary, giving linear total work. A virtual radius equals the palindrome length in the original string.
-
-Time O(n); auxiliary space O(n). Center expansion uses O(1) auxiliary space but O(n²) worst-case time.
+Let the DP state record whether the substring from left to right is palindromic. The endpoints must match, and a substring of length at least three also needs a palindromic interior. Sweep left endpoints backward and right endpoints backward, so the old interior state at right−1 is still available. Time O(n²), auxiliary space O(n).
 
 ### C++20 solution
 
 ```cpp
 class Solution {
-
-    vector<int> radii(const string& s) {
-        // Separators occupy even indices; characters occupy odd indices.
-        int m = 2 * static_cast<int>(s.size()) + 1;
-        vector<int> p(m);
-        auto equal = [&](int a, int b) {
-            return a % 2 == b % 2 && (a % 2 == 0 || s[a / 2] == s[b / 2]);
-        };
-        int center = 0, right = 0;
-        for (int i = 0; i < m; ++i) {
-            if (i < right) p[i] = min(right - i, p[2 * center - i]);
-            while (i - p[i] - 1 >= 0 && i + p[i] + 1 < m &&
-                   equal(i - p[i] - 1, i + p[i] + 1)) ++p[i];
-            if (i + p[i] > right) { center = i; right = i + p[i]; }
-        }
-        return p;
-    }
-
 public:
     string longestPalindrome(string s) {
-        auto p = radii(s);
-        int center = ranges::max_element(p) - p.begin();
-        return s.substr((center - p[center]) / 2, p[center]);
+        int n = s.size(), bestStart = 0, bestLength = 0;
+        vector<bool> palindrome(n);
+        for (int left = n - 1; left >= 0; --left) {
+            for (int right = n - 1; right >= left; --right) {
+                int length = right - left + 1;
+                palindrome[right] = s[left] == s[right] && (length <= 2 || palindrome[right - 1]);
+                if (palindrome[right] && length >= bestLength) {
+                    bestStart = left;
+                    bestLength = length;
+                }
+            }
+        }
+        return s.substr(bestStart, bestLength);
     }
 };
 ```
@@ -1630,38 +1555,24 @@ A **substring** is a contiguous sequence of characters within the string.
 
 ### Approach and complexity
 
-Compute palindrome radii around virtual character/separator centers. At each center, (radius+1)/2 is the number of nonempty palindromes centered there; adding these counts includes each substring exactly once. Mirroring and expansion make the total radius computation linear.
-
-Time O(n); auxiliary space O(n).
+For each left endpoint in descending order, mark substrings as palindromes when the endpoints match and the interior was marked in the preceding row. Update right endpoints in descending order so the interior is still available. Time O(n²), space O(n).
 
 ### C++20 solution
 
 ```cpp
 class Solution {
-
-    vector<int> radii(const string& s) {
-        // Separators occupy even indices; characters occupy odd indices.
-        int m = 2 * static_cast<int>(s.size()) + 1;
-        vector<int> p(m);
-        auto equal = [&](int a, int b) {
-            return a % 2 == b % 2 && (a % 2 == 0 || s[a / 2] == s[b / 2]);
-        };
-        int center = 0, right = 0;
-        for (int i = 0; i < m; ++i) {
-            if (i < right) p[i] = min(right - i, p[2 * center - i]);
-            while (i - p[i] - 1 >= 0 && i + p[i] + 1 < m &&
-                   equal(i - p[i] - 1, i + p[i] + 1)) ++p[i];
-            if (i + p[i] > right) { center = i; right = i + p[i]; }
-        }
-        return p;
-    }
-
 public:
     int countSubstrings(string s) {
-        auto p = radii(s);
-        int answer = 0;
-        for (int radius : p) answer += (radius + 1) / 2;
-        return answer;
+        int n = s.size(), count = 0;
+        vector<bool> palindrome(n);
+        for (int left = n - 1; left >= 0; --left) {
+            for (int right = n - 1; right >= left; --right) {
+                palindrome[right] = s[left] == s[right] &&
+                                    (right - left <= 1 || palindrome[right - 1]);
+                count += palindrome[right];
+            }
+        }
+        return count;
     }
 };
 ```
@@ -1860,9 +1771,7 @@ Return the minimum total cost of the cuts.
 
 ### Approach and complexity
 
-Add endpoints 0 and n, then dp[i][j] is the minimum cost to make all cuts strictly between them. Choosing the first cut k gives dp[i][k]+dp[k][j]+position[j]−position[i]. For this nonnegative additive interval cost, Knuth’s monotonicity restricts an optimal k to [opt[i][j−1],opt[i+1][j]], reducing total transitions to quadratic. Adjacent endpoints have cost zero.
-
-For c cuts, time O(c²+c log c); auxiliary space O(c²).
+Sort the cuts and add the stick endpoints. For each interval, try each interior cut as the first cut. Its cost is the interval length plus the optimal cost of the two resulting intervals. Fill shorter intervals first. For c cuts, time O(c³), auxiliary space O(c²).
 
 ### C++20 solution
 
@@ -1870,26 +1779,22 @@ For c cuts, time O(c²+c log c); auxiliary space O(c²).
 class Solution {
 public:
     int minCost(int n, vector<int>& cuts) {
-        vector<int> position = cuts;
-        position.push_back(0); position.push_back(n);
-        ranges::sort(position);
-        int size = position.size();
-        vector<vector<int>> dp(size, vector<int>(size));
-        vector<vector<int>> optimum(size, vector<int>(size));
-        for (int i = 0; i + 1 < size; ++i) optimum[i][i + 1] = i + 1;
-        for (int gap = 2; gap < size; ++gap) {
-            for (int i = 0; i + gap < size; ++i) {
-                int j = i + gap;
-                dp[i][j] = INT_MAX;
-                int lo = max(i + 1, optimum[i][j - 1]);
-                int hi = min(j - 1, optimum[i + 1][j]);
-                for (int k = lo; k <= hi; ++k) {
-                    int value = dp[i][k] + dp[k][j] + position[j] - position[i];
-                    if (value < dp[i][j]) { dp[i][j] = value; optimum[i][j] = k; }
-                }
+        vector<int> positions{0};
+        positions.insert(positions.end(), cuts.begin(), cuts.end());
+        positions.push_back(n);
+        ranges::sort(positions);
+        int count = positions.size();
+        vector cost(count, vector<int>(count));
+        for (int gap = 2; gap < count; ++gap) {
+            for (int left = 0; left + gap < count; ++left) {
+                int right = left + gap;
+                int best = INT_MAX;
+                for (int first = left + 1; first < right; ++first)
+                    best = min(best, cost[left][first] + cost[first][right]);
+                cost[left][right] = best + positions[right] - positions[left];
             }
         }
-        return dp[0][size - 1];
+        return cost[0][count - 1];
     }
 };
 ```
@@ -2193,13 +2098,7 @@ Return the maximum profit you can achieve from this transaction. If you cannot a
 
 ### Approach and complexity
 
-We can enumerate each element of the array $\textit{nums}$ as the selling price. Then we need to find a minimum value in front of it as the purchase price to maximize the profit.
-
-Therefore, we use a variable $mi$ to maintain the prefix minimum value of the array $\textit{nums}$. Then we traverse the array $\textit{nums}$ and for each element $v$, calculate the difference between it and the minimum value $mi$ in front of it, and update the answer to the maximum of the difference. Then update $mi = \min(mi, v)$. Continue to traverse the array $\textit{nums}$ until the traversal ends.
-
-Finally, return the answer.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the array $\textit{nums}$.
+Keep two DP states for the processed days. Holding means the best balance after one purchase, and sold means the best profit after at most one sale. Extend the prior holding state by selling today, or improve the holding state by buying today. Time O(n), space O(1).
 
 ### C++20 solution
 
@@ -2207,12 +2106,12 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     int maxProfit(vector<int>& prices) {
-        int ans = 0, mi = prices[0];
-        for (int& v : prices) {
-            ans = max(ans, v - mi);
-            mi = min(mi, v);
+        int holding = -prices.front(), sold = 0;
+        for (int price : prices) {
+            sold = max(sold, holding + price);
+            holding = max(holding, -price);
         }
-        return ans;
+        return sold;
     }
 };
 ```
@@ -2240,9 +2139,7 @@ Find and return the **maximum** profit you can achieve.
 
 ### Approach and complexity
 
-Starting from the second day, if the stock price is higher than the previous day, buy on the previous day and sell on the current day to make a profit. If the stock price is lower than the previous day, do not buy or sell. In other words, buy and sell on all rising trading days, and do not trade on all falling trading days. The final profit will be the maximum.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the $\textit{prices}$ array.
+Track the best balance after each day for two states, holding one share or holding none. A state either carries over from yesterday or is reached by buying or selling from the opposite state. Time O(n), space O(1).
 
 ### C++20 solution
 
@@ -2250,9 +2147,13 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     int maxProfit(vector<int>& prices) {
-        int ans = 0;
-        for (int i = 1; i < prices.size(); ++i) ans += max(0, prices[i] - prices[i - 1]);
-        return ans;
+        int holding = -prices.front(), cash = 0;
+        for (int price : prices) {
+            int nextCash = max(cash, holding + price);
+            holding = max(holding, cash - price);
+            cash = nextCash;
+        }
+        return cash;
     }
 };
 ```
@@ -2278,19 +2179,7 @@ Return `true` if you can reach the last index, or `false` otherwise.
 
 ### Approach and complexity
 
-We use a variable $mx$ to maintain the farthest index that can currently be reached, initially $mx = 0$.
-
-We traverse the array from left to right. For each position $i$ we traverse, if $mx < i$, it means that the current position cannot be reached, so we directly return `false`. Otherwise, the farthest position that we can reach by jumping from position $i$ is $i+\textit{nums}[i]$, we use $i+\textit{nums}[i]$ to update the value of $mx$, that is, $mx = \max(mx, i + \textit{nums}[i])$.
-
-At the end of the traversal, we directly return `true`.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the array.
-
-Similar problems:
-
-- [45. Jump Game II](https://github.com/doocs/leetcode/blob/main/solution/0000-0099/0045.Jump%20Game%20II/README_EN.md)
-- [1024. Video Stitching](https://github.com/doocs/leetcode/blob/main/solution/1000-1099/1024.Video%20Stitching/README_EN.md)
-- [1326. Minimum Number of Taps to Open to Water a Garden](https://github.com/doocs/leetcode/blob/main/solution/1300-1399/1326.Minimum%20Number%20of%20Taps%20to%20Open%20to%20Water%20a%20Garden/README_EN.md)
+Fill reachability from right to left. A position can reach the end exactly when its jump range includes the nearest reachable position to its right. Store that nearest true DP state as a single index. Time O(n), space O(1).
 
 ### C++20 solution
 
@@ -2298,14 +2187,10 @@ Similar problems:
 class Solution {
 public:
     bool canJump(vector<int>& nums) {
-        int mx = 0;
-        for (int i = 0; i < nums.size(); ++i) {
-            if (mx < i) {
-                return false;
-            }
-            mx = max(mx, i + nums[i]);
-        }
-        return true;
+        int nearest = static_cast<int>(nums.size()) - 1;
+        for (int i = nearest - 1; i >= 0; --i)
+            if (nums[i] >= nearest - i) nearest = i;
+        return nearest == 0;
     }
 };
 ```
@@ -2339,19 +2224,7 @@ Return the minimum number of jumps to reach index `n - 1`. The test cases are ge
 
 ### Approach and complexity
 
-We can use a variable $mx$ to record the farthest position that can be reached from the current position, a variable $\textit{last}$ to record the position of the last jump, and a variable $\textit{ans}$ to record the number of jumps.
-
-Next, we traverse each position $i$ in $[0,..n - 2]$. For each position $i$, we can calculate the farthest position that can be reached from the current position through $i + \textit{nums}[i]$. We use $mx$ to record this farthest position, that is, $mx = \max(mx, i + \textit{nums}[i])$. Then, we check whether the current position has reached the boundary of the last jump, that is, $i = \textit{last}$. If it has reached, then we need to make a jump, update $\textit{last}$ to $mx$, and increase the number of jumps $\textit{ans}$ by $1$.
-
-Finally, we return the number of jumps $\textit{ans}$.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the array.
-
-Similar problems:
-
-- [55. Jump Game](https://github.com/doocs/leetcode/blob/main/solution/0000-0099/0055.Jump%20Game/README_EN.md)
-- [1024. Video Stitching](https://github.com/doocs/leetcode/blob/main/solution/1000-1099/1024.Video%20Stitching/README_EN.md)
-- [1326. Minimum Number of Taps to Open to Water a Garden](https://github.com/doocs/leetcode/blob/main/solution/1300-1399/1326.Minimum%20Number%20of%20Taps%20to%20Open%20to%20Water%20a%20Garden/README_EN.md)
+Let dp[j] be the minimum jumps to j. Scan predecessor indices in order and fill each newly reached position with dp[i]+1. Minimum jump counts are nondecreasing by index because a jump reaching a later position can be shortened to land on an earlier position. Thus the first predecessor reaching j gives its optimal count. Each state is assigned once. Time O(n), space O(n).
 
 ### C++20 solution
 
@@ -2359,15 +2232,13 @@ Similar problems:
 class Solution {
 public:
     int jump(vector<int>& nums) {
-        int ans = 0, mx = 0, last = 0;
-        for (int i = 0; i < nums.size() - 1; ++i) {
-            mx = max(mx, i + nums[i]);
-            if (last == i) {
-                ++ans;
-                last = mx;
-            }
+        int n = nums.size(), next = 1;
+        vector<int> dp(n);
+        for (int i = 0; next < n; ++i) {
+            int reach = min(n - 1, i + nums[i]);
+            while (next <= reach) dp[next++] = dp[i] + 1;
         }
-        return ans;
+        return dp.back();
     }
 };
 ```
@@ -2395,67 +2266,33 @@ Given an integer array `nums`, return the number of longest increasing subsequen
 
 ### Approach and complexity
 
-We can use a binary indexed tree to maintain the length and count of the longest increasing subsequence in the prefix interval. We remove duplicates from the array $\textit{nums}$ and sort it to get the array $\textit{arr}$. Then we enumerate each element $x$ in $\textit{nums}$, find the position $i$ of $x$ in the array $\textit{arr}$ by binary search, then query the length and count of the longest increasing subsequence in $[1,i-1]$, denoted as $v$ and $\textit{cnt}$, then update the length and count of the longest increasing subsequence in $[i]$ to $v+1$ and $\max(\textit{cnt},1)$. Finally, we query the length and count of the longest increasing subsequence in $[1,m]$, where $m$ is the length of the array $\textit{arr}$, which is the answer.
-
-The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where $n$ is the length of the array $\textit{nums}$.
+For each ending index, track the longest increasing subsequence length there and how many attain it. A predecessor giving a longer length replaces the count. A predecessor tying the best length adds its count. Sum the counts over all endpoints attaining the global maximum. Time O(n²), auxiliary space O(n).
 
 ### C++20 solution
 
 ```cpp
-class BinaryIndexedTree {
-private:
-    int n;
-    vector<int> c;
-    vector<int> d;
-
-public:
-    BinaryIndexedTree(int n)
-        : n(n)
-        , c(n + 1, 0)
-        , d(n + 1, 0) {}
-
-    void update(int x, int v, int cnt) {
-        while (x <= n) {
-            if (c[x] < v) {
-                c[x] = v;
-                d[x] = cnt;
-            } else if (c[x] == v) {
-                d[x] += cnt;
-            }
-            x += x & -x;
-        }
-    }
-
-    pair<int, int> query(int x) {
-        int v = 0, cnt = 0;
-        while (x > 0) {
-            if (c[x] > v) {
-                v = c[x];
-                cnt = d[x];
-            } else if (c[x] == v) {
-                cnt += d[x];
-            }
-            x -= x & -x;
-        }
-        return {v, cnt};
-    }
-};
-
 class Solution {
 public:
     int findNumberOfLIS(vector<int>& nums) {
-        vector<int> arr = nums;
-        ranges::sort(arr);
-        arr.erase(unique(arr.begin(), arr.end()), arr.end());
-        int m = arr.size();
-        BinaryIndexedTree tree(m);
-        for (int x : nums) {
-            auto it = lower_bound(arr.begin(), arr.end(), x);
-            int i = distance(arr.begin(), it) + 1;
-            auto [v, cnt] = tree.query(i - 1);
-            tree.update(i, v + 1, max(cnt, 1));
+        int n = nums.size(), longest = 0;
+        vector<int> length(n, 1), count(n, 1);
+        for (int i = 0; i < n; ++i) {
+            for (int j = 0; j < i; ++j) {
+                if (nums[j] >= nums[i]) continue;
+                int extended = length[j] + 1;
+                if (extended > length[i]) {
+                    length[i] = extended;
+                    count[i] = count[j];
+                } else if (extended == length[i]) {
+                    count[i] += min(count[j], INT_MAX - count[i]);
+                }
+            }
+            longest = max(longest, length[i]);
         }
-        return tree.query(m).second;
+        int result = 0;
+        for (int i = 0; i < n; ++i)
+            if (length[i] == longest) result += count[i];
+        return result;
     }
 };
 ```
@@ -2487,9 +2324,7 @@ Return the maximum number of envelopes you can Russian doll (i.e., put one insid
 
 ### Approach and complexity
 
-Sort widths ascending and heights descending for equal widths. A strictly increasing subsequence of heights then corresponds exactly to nestable envelopes; equal widths cannot contribute two envelopes.
-
-Time O(n log n); auxiliary space O(n).
+Sort by ascending width and descending height for equal widths. A strictly increasing sequence of heights can then use at most one envelope of each width. For every attainable chain length, keep the smallest ending height and binary-search for the state to update. Time O(n log(n+1)), auxiliary space O(n).
 
 ### C++20 solution
 
@@ -2497,22 +2332,18 @@ Time O(n log n); auxiliary space O(n).
 class Solution {
 public:
     int maxEnvelopes(vector<vector<int>>& envelopes) {
-        ranges::sort(envelopes, [](const auto& e1, const auto& e2) {
-            return e1[0] < e2[0] || (e1[0] == e2[0] && e1[1] > e2[1]);
+        ranges::sort(envelopes, [](const auto& a, const auto& b) {
+            if (a[0] != b[0]) return a[0] < b[0];
+            return a[1] > b[1];
         });
-        int n = envelopes.size();
-        vector<int> d{envelopes[0][1]};
-        for (int i = 1; i < n; ++i) {
-            int x = envelopes[i][1];
-            if (x > d[d.size() - 1])
-                d.push_back(x);
-            else {
-                int idx = lower_bound(d.begin(), d.end(), x) - d.begin();
-                if (idx == d.size()) idx = 0;
-                d[idx] = x;
-            }
+        vector<int> tails;
+        for (const auto& envelope : envelopes) {
+            int height = envelope[1];
+            auto tail = ranges::lower_bound(tails, height);
+            if (tail == tails.end()) tails.push_back(height);
+            else *tail = height;
         }
-        return d.size();
+        return tails.size();
     }
 };
 ```
@@ -2673,9 +2504,7 @@ Given an integer `n`, return the number of structurally unique **BST'**s (binary
 
 ### Approach and complexity
 
-The number of binary search tree shapes is the nth Catalan number. Starting with C₀=1, use Cᵢ₊₁=Cᵢ·2(2i+1)/(i+2). Division is exact at every step. A 64-bit intermediate prevents overflow for n≤19.
-
-Time O(n); auxiliary space O(1).
+Choose each possible root of a BST with size s. A root with left nodes on one side has s−1−left nodes on the other, so multiply the independent subtree counts and add over all roots. Reuse subtree counts by size. Time O(n²), space O(n).
 
 ### C++20 solution
 
@@ -2683,9 +2512,12 @@ Time O(n); auxiliary space O(1).
 class Solution {
 public:
     int numTrees(int n) {
-        long long count = 1;
-        for (int i = 0; i < n; ++i) count = count * 2 * (2 * i + 1) / (i + 2);
-        return static_cast<int>(count);
+        vector<int> trees(n + 1);
+        trees[0] = 1;
+        for (int size = 1; size <= n; ++size)
+            for (int left = 0; left < size; ++left)
+                trees[size] += trees[left] * trees[size - 1 - left];
+        return trees[n];
     }
 };
 ```
@@ -2707,14 +2539,7 @@ Given an integer `n`, return all the structurally unique **BST'**s (binary searc
 
 ### Approach and complexity
 
-We design a function $\textit{dfs}(i, j)$ that returns all feasible binary search trees composed of $[i, j]$, so the answer is $\textit{dfs}(1, n)$.
-
-The execution steps of the function $\textit{dfs}(i, j)$ are as follows:
-
-1. If $i > j$, it means that there are no numbers to form a binary search tree at this time, so return a list consisting of a null node.
-2. If $i \leq j$, we enumerate the numbers $v$ in $[i, j]$ as the root node. The left subtree of the root node $v$ is composed of $[i, v - 1]$, and the right subtree is composed of $[v + 1, j]$. Finally, we take the Cartesian product of all combinations of the left and right subtrees, i.e., $\textit{left} \times \textit{right}$, add the root node $v$, and get all binary search trees with $v$ as the root node.
-
-The time complexity is $O(n \times G(n))$, and the space complexity is $O(n \times G(n))$, where $G(n)$ is the Catalan number.
+Store all BSTs for every consecutive key interval. Fill shorter intervals first, then combine each root with the Cartesian product of the already built left and right subtrees. An empty interval contributes a null subtree. With Catalan numbers Cₛ, time and stored node count are O(Σₛ (n−s+1)Cₛ) plus O(n²) interval storage. The resulting trees can share subtrees.
 
 ### C++20 solution
 
@@ -2722,23 +2547,18 @@ The time complexity is $O(n \times G(n))$, and the space complexity is $O(n \tim
 class Solution {
 public:
     vector<TreeNode*> generateTrees(int n) {
-        function<vector<TreeNode*>(int, int)> dfs = [&](int i, int j) {
-            if (i > j) {
-                return vector<TreeNode*>{nullptr};
+        vector trees(n + 2, vector<vector<TreeNode*>>(n + 2));
+        for (int left = 1; left <= n + 1; ++left) trees[left][left - 1].push_back(nullptr);
+        for (int size = 1; size <= n; ++size) {
+            for (int left = 1; left + size - 1 <= n; ++left) {
+                int right = left + size - 1;
+                for (int root = left; root <= right; ++root)
+                    for (auto l : trees[left][root - 1])
+                        for (auto r : trees[root + 1][right])
+                            trees[left][right].push_back(new TreeNode(root, l, r));
             }
-            vector<TreeNode*> ans;
-            for (int v = i; v <= j; ++v) {
-                auto left = dfs(i, v - 1);
-                auto right = dfs(v + 1, j);
-                for (auto l : left) {
-                    for (auto r : right) {
-                        ans.push_back(new TreeNode(v, l, r));
-                    }
-                }
-            }
-            return ans;
-        };
-        return dfs(1, n);
+        }
+        return move(trees[1][n]);
     }
 };
 ```

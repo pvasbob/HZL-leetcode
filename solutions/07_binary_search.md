@@ -1,6 +1,6 @@
 # 7. Binary Search — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -609,15 +609,7 @@ Write an efficient algorithm that searches for a value `target` in an `m x n` in
 
 ### Approach and complexity
 
-We start the search from the bottom-left or top-right corner and move towards the top-right or bottom-left direction. Compare the current element $\textit{matrix}[i][j]$ with $\textit{target}$:
-
-- If $\textit{matrix}[i][j] = \textit{target}$, it means the target value is found, and we return $\textit{true}$.
-- If $\textit{matrix}[i][j] > \textit{target}$, it means all elements in this column from the current position upwards are greater than $\textit{target}$, so we move the $i$ pointer upwards, i.e., $i \leftarrow i - 1$.
-- If $\textit{matrix}[i][j] < \textit{target}$, it means all elements in this row from the current position to the right are less than $\textit{target}$, so we move the $j$ pointer to the right, i.e., $j \leftarrow j + 1$.
-
-If the search ends and the $\textit{target}$ is not found, return $\textit{false}$.
-
-The time complexity is $O(m + n)$, and the space complexity is $O(1)$, where $m$ and $n$ are the number of rows and columns of the matrix, respectively.
+Binary-search each row for the target. Skip rows ending below the target and stop when the first entry exceeds the target, since first-column values are sorted. Time O(m log(n+1)), space O(1).
 
 ### C++20 solution
 
@@ -625,17 +617,9 @@ The time complexity is $O(m + n)$, and the space complexity is $O(1)$, where $m$
 class Solution {
 public:
     bool searchMatrix(vector<vector<int>>& matrix, int target) {
-        int m = matrix.size(), n = matrix[0].size();
-        int i = m - 1, j = 0;
-        while (i >= 0 && j < n) {
-            if (matrix[i][j] == target) {
-                return true;
-            }
-            if (matrix[i][j] > target) {
-                --i;
-            } else {
-                ++j;
-            }
+        for (const auto& row : matrix) {
+            if (row.front() > target) break;
+            if (row.back() >= target && ranges::binary_search(row, target)) return true;
         }
         return false;
     }
@@ -1853,9 +1837,7 @@ Return the `k^th` smallest fraction considered. Return your answer as an array o
 
 ### Approach and complexity
 
-Each denominator yields a sorted sequence of fractions as its numerator increases. Seed a min heap with the smallest fraction for each denominator; pop k times, advancing that sequence after each pop.
-
-Time O((n+k) log n); auxiliary space O(n). Compare fractions by cross multiplication to avoid precision loss.
+Binary-search a fraction threshold between zero and one. For each denominator, advance one shared numerator pointer to count fractions at or below the threshold, and track the largest of those fractions using exact cross multiplication. When the count is k, that largest fraction is the answer. Distinct fractions are separated by at least 1/30000², so a double-precision search reaches the interval of rank k within 40 iterations. Time O(n log M) for maximum denominator M, auxiliary space O(1).
 
 ### C++20 solution
 
@@ -1863,23 +1845,26 @@ Time O((n+k) log n); auxiliary space O(n). Compare fractions by cross multiplica
 class Solution {
 public:
     vector<int> kthSmallestPrimeFraction(vector<int>& arr, int k) {
-        using pii = pair<int, int>;
-        int n = arr.size();
-        auto cmp = [&](const pii& a, const pii& b) {
-            return arr[a.first] * arr[b.second] > arr[b.first] * arr[a.second];
-        };
-        priority_queue<pii, vector<pii>, decltype(cmp)> pq(cmp);
-        for (int i = 1; i < n; ++i) {
-            pq.push({0, i});
-        }
-        for (int i = 1; i < k; ++i) {
-            pii f = pq.top();
-            pq.pop();
-            if (f.first + 1 < f.second) {
-                pq.push({f.first + 1, f.second});
+        double low = 0.0, high = 1.0;
+        for (int iteration = 0; iteration < 40; ++iteration) {
+            double middle = midpoint(low, high);
+            int count = 0, numerator = -1, bestNum = 0, bestDen = 1;
+            for (int denominator = 1; denominator < arr.size(); ++denominator) {
+                while (numerator + 1 < denominator &&
+                       arr[numerator + 1] <= middle * arr[denominator]) {
+                    ++numerator;
+                }
+                count += numerator + 1;
+                if (numerator >= 0 && arr[numerator] * bestDen > bestNum * arr[denominator]) {
+                    bestNum = arr[numerator];
+                    bestDen = arr[denominator];
+                }
             }
+            if (count == k) return {bestNum, bestDen};
+            if (count < k) low = middle;
+            else high = middle;
         }
-        return {arr[pq.top().first], arr[pq.top().second]};
+        return {};
     }
 };
 ```
@@ -1905,9 +1890,7 @@ Follow up: Can you come up with an algorithm that runs in `O(n log(n))` time com
 
 ### Approach and complexity
 
-Maintain tails[len−1], the smallest possible final value of an increasing subsequence of length len. Replace the first tail at least x; append when none exists. Smaller tails preserve all future extension opportunities. Use lower_bound rather than upper_bound for strictly increasing sequences.
-
-Time O(n log n); auxiliary space O(n).
+For each subsequence length, keep the smallest possible tail among the values processed so far. A smaller tail preserves all future extension options. Binary-search for the first tail at least as large as the incoming value, then improve that state or extend the longest subsequence. Time O(n log(n+1)), auxiliary space O(n).
 
 ### C++20 solution
 
@@ -1916,10 +1899,10 @@ class Solution {
 public:
     int lengthOfLIS(vector<int>& nums) {
         vector<int> tails;
-        for (int x : nums) {
-            auto it = ranges::lower_bound(tails, x);
-            if (it == tails.end()) tails.push_back(x);
-            else *it = x;
+        for (int value : nums) {
+            auto tail = ranges::lower_bound(tails, value);
+            if (tail == tails.end()) tails.push_back(value);
+            else *tail = value;
         }
         return tails.size();
     }
@@ -1953,9 +1936,7 @@ Return the maximum number of envelopes you can Russian doll (i.e., put one insid
 
 ### Approach and complexity
 
-Sort widths ascending and heights descending for equal widths. A strictly increasing subsequence of heights then corresponds exactly to nestable envelopes; equal widths cannot contribute two envelopes.
-
-Time O(n log n); auxiliary space O(n).
+Sort by ascending width and descending height for equal widths. A strictly increasing sequence of heights can then use at most one envelope of each width. For every attainable chain length, keep the smallest ending height and binary-search for the state to update. Time O(n log(n+1)), auxiliary space O(n).
 
 ### C++20 solution
 
@@ -1963,22 +1944,18 @@ Time O(n log n); auxiliary space O(n).
 class Solution {
 public:
     int maxEnvelopes(vector<vector<int>>& envelopes) {
-        ranges::sort(envelopes, [](const auto& e1, const auto& e2) {
-            return e1[0] < e2[0] || (e1[0] == e2[0] && e1[1] > e2[1]);
+        ranges::sort(envelopes, [](const auto& a, const auto& b) {
+            if (a[0] != b[0]) return a[0] < b[0];
+            return a[1] > b[1];
         });
-        int n = envelopes.size();
-        vector<int> d{envelopes[0][1]};
-        for (int i = 1; i < n; ++i) {
-            int x = envelopes[i][1];
-            if (x > d[d.size() - 1])
-                d.push_back(x);
-            else {
-                int idx = lower_bound(d.begin(), d.end(), x) - d.begin();
-                if (idx == d.size()) idx = 0;
-                d[idx] = x;
-            }
+        vector<int> tails;
+        for (const auto& envelope : envelopes) {
+            int height = envelope[1];
+            auto tail = ranges::lower_bound(tails, height);
+            if (tail == tails.end()) tails.push_back(height);
+            else *tail = height;
         }
-        return d.size();
+        return tails.size();
     }
 };
 ```
@@ -2216,13 +2193,7 @@ Given an array of positive integers `nums` and a positive integer `target`, retu
 
 ### Approach and complexity
 
-We can use two pointers $j$ and $i$ to maintain a window, where the sum of all elements in the window is less than $\textit{target}$. Initially, $j = 0$, and the answer $\textit{ans} = n + 1$, where $n$ is the length of the array $\textit{nums}$.
-
-Next, the pointer $i$ starts to move to the right from $0$, moving one step each time. We add the element corresponding to the pointer $i$ to the window and update the sum of the elements in the window. If the sum of the elements in the window is greater than or equal to $\textit{target}$, it means that the current subarray satisfies the condition, and we can update the answer, i.e., $\textit{ans} = \min(\textit{ans}, i - j + 1)$. Then we continuously remove the element $\textit{nums}[j]$ from the window until the sum of the elements in the window is less than $\textit{target}$, and then repeat the above process.
-
-Finally, if $\textit{ans} \leq n$, it means that there exists a subarray that satisfies the condition, return $\textit{ans}$, otherwise return $0$.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the array $\textit{nums}$.
+Positive numbers make prefix sums strictly increasing. For each start, binary-search for the first prefix whose difference from the start prefix reaches target. Minimize the resulting window lengths. Time O(n log(n+1)), space O(n).
 
 ### C++20 solution
 
@@ -2230,17 +2201,15 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     int minSubArrayLen(int target, vector<int>& nums) {
-        int l = 0, n = nums.size();
-        long long s = 0;
-        int ans = n + 1;
-        for (int r = 0; r < n; ++r) {
-            s += nums[r];
-            while (s >= target) {
-                ans = min(ans, r - l + 1);
-                s -= nums[l++];
-            }
+        vector<long long> prefix(nums.size() + 1);
+        for (int i = 0; i < nums.size(); ++i) prefix[i + 1] = prefix[i] + nums[i];
+        int n = nums.size(), best = n + 1;
+        for (int start = 0; start < n; ++start) {
+            auto end = lower_bound(prefix.begin() + start + 1, prefix.end(), prefix[start] + target);
+            if (end == prefix.end()) break;
+            best = min(best, static_cast<int>(end - prefix.begin()) - start);
         }
-        return ans > n ? 0 : ans;
+        return best == n + 1 ? 0 : best;
     }
 };
 ```
@@ -2636,31 +2605,21 @@ Implement the `MyCalendar` class:
 
 ### Approach and complexity
 
-We can use an ordered set to store the schedule. An ordered set can perform insert, delete, and search operations in $O(\log n)$ time. The elements in the ordered set are sorted by the $\textit{endTime}$ of the schedule in ascending order.
-
-When calling the $\textit{book}(\textit{start}, \textit{end})$ method, we search for the first schedule in the ordered set with an end time greater than $\textit{start}$. If it exists and its start time is less than $\textit{end}$, it means there is a double booking, and we return $\textit{false}$. Otherwise, we insert $\textit{end}$ as the key and $\textit{start}$ as the value into the ordered set and return $\textit{true}$.
-
-The time complexity is $O(n \log n)$, and the space complexity is $O(n)$, where $n$ is the number of schedules.
+Store reservations by start time in an ordered map. Its ordered lower-bound search locates the first reservation starting at or after the new start. Check it and its predecessor for overlap, then insert using the search position. Each booking takes O(log(n+1)) time, with O(n) space for n bookings.
 
 ### C++20 solution
 
 ```cpp
 class MyCalendar {
+    map<int, int> reservations;
 public:
-    MyCalendar() {
-    }
-
     bool book(int startTime, int endTime) {
-        auto e = m.lower_bound(startTime + 1);
-        if (e != m.end() && e->second < endTime) {
-            return false;
-        }
-        m[endTime] = startTime;
+        auto next = reservations.lower_bound(startTime);
+        if (next != reservations.end() && next->first < endTime) return false;
+        if (next != reservations.begin() && prev(next)->second > startTime) return false;
+        reservations.emplace_hint(next, startTime, endTime);
         return true;
     }
-
-private:
-    map<int, int> m;
 };
 ```
 
@@ -2754,11 +2713,7 @@ Return an array `answer` of the same length as `queries` where `answer[j]` is th
 
 ### Approach and complexity
 
-For each query, we need to find the maximum beauty value among the items with a price less than or equal to the query price. We can use the offline query method, first sort the items by price, and then sort the queries by price.
-
-Next, we traverse the queries from small to large. For each query, we use a pointer $i$ to point to the item array. If the price of the item is less than or equal to the query price, we update the current maximum beauty value and move the pointer $i$ to the right until the price of the item is greater than the query price. We record the current maximum beauty value, which is the answer to the current query. Continue to traverse the next query until all queries are processed.
-
-The time complexity is $O(n \log n + m \log m)$, and the space complexity is $O(\log n + m)$, where $n$ and $m$ are the lengths of the item array and the query array, respectively.
+Sort items by price and replace each beauty with the maximum beauty at or below that price. For each query, binary-search for the first price greater than its budget and read the preceding prefix maximum. Time O(n log(n+1) + q log(n+1)), auxiliary space O(log(n+1)) for sorting.
 
 ### C++20 solution
 
@@ -2767,23 +2722,19 @@ class Solution {
 public:
     vector<int> maximumBeauty(vector<vector<int>>& items, vector<int>& queries) {
         ranges::sort(items);
-        int n = items.size();
-        int m = queries.size();
-        vector<int> idx(m);
-        iota(idx.begin(), idx.end(), 0);
-        ranges::sort(idx, [&](int i, int j) {
-            return queries[i] < queries[j];
-        });
-        int mx = 0, i = 0;
-        vector<int> ans(m);
-        for (int j : idx) {
-            while (i < n && items[i][0] <= queries[j]) {
-                mx = max(mx, items[i][1]);
-                ++i;
-            }
-            ans[j] = mx;
+        int best = 0;
+        for (auto& item : items) {
+            best = max(best, item[1]);
+            item[1] = best;
         }
-        return ans;
+        vector<int> result;
+        for (int budget : queries) {
+            auto firstTooExpensive = ranges::upper_bound(items, budget, {}, [](const auto& item) {
+                return item[0];
+            });
+            result.push_back(firstTooExpensive == items.begin() ? 0 : prev(firstTooExpensive)->at(1));
+        }
+        return result;
     }
 };
 ```
@@ -2878,11 +2829,7 @@ Return the **maximum possible frequency** of an element after performing **at mo
 
 ### Approach and complexity
 
-We can also use two pointers to maintain a sliding window, where all elements in the window can be changed to the maximum value in the window. The number of operations for the elements in the window is $s$, and $s \leq k$.
-
-Initially, we set the left pointer $j$ to point to the first element of the array, and the right pointer $i$ also points to the first element of the array. Next, we move the right pointer $i$ each time, changing all elements in the window to $\textit{nums}[i]$. At this time, the number of operations to be increased is $(\textit{nums}[i] - \textit{nums}[i - 1]) \times (i - j)$. If this number of operations exceeds $k$, then we need to move the left pointer $j$ until the number of operations for the elements in the window does not exceed $k$. Then, we update the answer to the maximum length of the window.
-
-The time complexity is $O(n \log n)$, and the space complexity is $O(\log n)$, where $n$ is the length of the array $\textit{nums}$.
+For any target value, its cheapest candidates are the closest values at or below it. Sort the numbers and use prefix sums to compute the upgrade cost of each length-L window to its rightmost value. If any window passes, length L is feasible and so are all smaller lengths. Binary-search the maximum feasible length. Time O(n log(n+1)), space O(n).
 
 ### C++20 solution
 
@@ -2891,16 +2838,23 @@ class Solution {
 public:
     int maxFrequency(vector<int>& nums, int k) {
         ranges::sort(nums);
-        int ans = 1;
-        long long s = 0;
-        for (int i = 1, j = 0; i < nums.size(); ++i) {
-            s += 1LL * (nums[i] - nums[i - 1]) * (i - j);
-            while (s > k) {
-                s -= nums[i] - nums[j++];
+        int n = nums.size();
+        vector<long long> prefix(n + 1);
+        for (int i = 0; i < n; ++i) prefix[i + 1] = prefix[i] + nums[i];
+        auto feasible = [&](int length) {
+            for (int end = length; end <= n; ++end) {
+                long long cost = 1LL * length * nums[end - 1] - (prefix[end] - prefix[end - length]);
+                if (cost <= k) return true;
             }
-            ans = max(ans, i - j + 1);
+            return false;
+        };
+        int low = 1, high = n;
+        while (low < high) {
+            int mid = low + (high - low + 1) / 2;
+            if (feasible(mid)) low = mid;
+            else high = mid - 1;
         }
-        return ans;
+        return low;
     }
 };
 ```

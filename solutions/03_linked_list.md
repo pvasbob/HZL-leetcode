@@ -1,6 +1,6 @@
 # 3. Linked List — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -459,9 +459,7 @@ Merge all the linked-lists into one sorted linked-list and return it.
 
 ### Approach and complexity
 
-We can create a min heap $pq$ to maintain the head nodes of all linked lists. Each time, we take out the node with the smallest value from the min heap, add it to the end of the result linked list, and then add the next node of this node to the heap. Repeat the above steps until the heap is empty.
-
-The time complexity is $O(n \log k)$, and the space complexity is $O(k)$, where $n$ is the total number of all linked list nodes, and $k$ is the number of linked lists given in the problem.
+Merge linked lists in pairs until one remains. Each merge splices existing nodes by comparing the two current heads. Pairwise rounds traverse each node at most once per round. Time O(k+N log(k+1)), auxiliary space O(1) using the input array of list heads.
 
 ### C++20 solution
 
@@ -469,25 +467,23 @@ The time complexity is $O(n \log k)$, and the space complexity is $O(k)$, where 
 class Solution {
 public:
     ListNode* mergeKLists(vector<ListNode*>& lists) {
-        auto cmp = [](ListNode* a, ListNode* b) { return a->val > b->val; };
-        priority_queue<ListNode*, vector<ListNode*>, decltype(cmp)> pq;
-        for (auto head : lists) {
-            if (head) {
-                pq.push(head);
+        if (lists.empty()) return nullptr;
+        for (size_t stride = 1; stride < lists.size(); stride *= 2) {
+            for (size_t i = 0; i + stride < lists.size(); i += 2 * stride) {
+                ListNode dummy;
+                auto tail = &dummy;
+                auto left = lists[i], right = lists[i + stride];
+                while (left && right) {
+                    auto& next = left->val <= right->val ? left : right;
+                    tail->next = next;
+                    tail = next;
+                    next = next->next;
+                }
+                tail->next = left ? left : right;
+                lists[i] = dummy.next;
             }
         }
-        ListNode* dummy = new ListNode();
-        ListNode* cur = dummy;
-        while (!pq.empty()) {
-            ListNode* node = pq.top();
-            pq.pop();
-            if (node->next) {
-                pq.push(node->next);
-            }
-            cur->next = node;
-            cur = cur->next;
-        }
-        return dummy->next;
+        return lists.front();
     }
 };
 ```
@@ -2925,72 +2921,33 @@ You must solve the problem without using the built-in queue data structure in yo
 
 ### Approach and complexity
 
-We can use an array $q$ of length $k$ to simulate a circular queue, with a pointer $\textit{front}$ to record the position of the front element. Initially, the queue is empty, and $\textit{front}$ is $0$. Additionally, we use a variable $\textit{size}$ to record the number of elements in the queue, initially $\textit{size}$ is $0$.
-
-When calling the `enQueue` method, we first check if the queue is full, i.e., $\textit{size} = k$. If it is full, we return $\textit{false}$. Otherwise, we insert the element at position $(\textit{front} + \textit{size}) \bmod k$, then $\textit{size} = \textit{size} + 1$, indicating that the number of elements in the queue has increased by $1$. Finally, we return $\textit{true}$.
-
-When calling the `deQueue` method, we first check if the queue is empty, i.e., $\textit{size} = 0$. If it is empty, we return $\textit{false}$. Otherwise, we set $\textit{front} = (\textit{front} + 1) \bmod k$, indicating that the front element has been dequeued, then $\textit{size} = \textit{size} - 1$.
-
-When calling the `Front` method, we first check if the queue is empty, i.e., $\textit{size} = 0$. If it is empty, we return $-1$. Otherwise, we return $q[\textit{front}]$.
-
-When calling the `Rear` method, we first check if the queue is empty, i.e., $\textit{size} = 0$. If it is empty, we return $-1$. Otherwise, we return $q[(\textit{front} + \textit{size} - 1) \bmod k]$.
-
-When calling the `isEmpty` method, we simply check if $\textit{size} = 0$.
-
-When calling the `isFull` method, we simply check if $\textit{size} = k$.
-
-In terms of time complexity, the above operations all have a time complexity of $O(1)$. The space complexity is $O(k)$.
+A doubly linked list stores the live elements in queue order. Insert and remove at the required ends and reject insertion when the capacity is reached. Each operation takes O(1) time, with O(k) space for capacity k.
 
 ### C++20 solution
 
 ```cpp
 class MyCircularQueue {
-private:
-    int front;
-    int size;
     int capacity;
-    vector<int> q;
-
+    list<int> values;
 public:
-    MyCircularQueue(int k) {
-        capacity = k;
-        q = vector<int>(k);
-        front = size = 0;
-    }
+    MyCircularQueue(int k) : capacity(k) {}
 
     bool enQueue(int value) {
         if (isFull()) return false;
-        int idx = (front + size) % capacity;
-        q[idx] = value;
-        ++size;
+        values.push_back(value);
         return true;
     }
 
     bool deQueue() {
         if (isEmpty()) return false;
-        front = (front + 1) % capacity;
-        --size;
+        values.pop_front();
         return true;
     }
 
-    int Front() {
-        if (isEmpty()) return -1;
-        return q[front];
-    }
-
-    int Rear() {
-        if (isEmpty()) return -1;
-        int idx = (front + size - 1) % capacity;
-        return q[idx];
-    }
-
-    bool isEmpty() {
-        return size == 0;
-    }
-
-    bool isFull() {
-        return size == capacity;
-    }
+    int Front() { return isEmpty() ? -1 : values.front(); }
+    int Rear() { return isEmpty() ? -1 : values.back(); }
+    bool isEmpty() { return values.empty(); }
+    bool isFull() { return values.size() == capacity; }
 };
 ```
 
@@ -3035,95 +2992,45 @@ Implement the `MyCircularDeque` class:
 
 ### Approach and complexity
 
-We can use an array to implement the circular deque. We maintain a pointer $\textit{front}$ pointing to the front of the queue, a variable $\textit{size}$ representing the number of elements in the queue, and a variable $\textit{capacity}$ representing the queue's capacity. We use an array $q$ to store the elements.
-
-When $\textit{insertFront}$ is called, we first check if the queue is full; if so, return $\textit{false}$. Otherwise, we move $\textit{front}$ one position forward (using modular arithmetic for circular wrapping), insert the new element at $\textit{front}$, and increment $\textit{size}$ by 1.
-
-When $\textit{insertLast}$ is called, we first check if the queue is full; if so, return $\textit{false}$. Otherwise, we compute the insertion position (using $\textit{front}$ and $\textit{size}$), insert the new element there, and increment $\textit{size}$ by 1.
-
-When $\textit{deleteFront}$ is called, we first check if the queue is empty; if so, return $\textit{false}$. Otherwise, we move $\textit{front}$ one position backward (using modular arithmetic for circular wrapping) and decrement $\textit{size}$ by 1.
-
-When $\textit{deleteLast}$ is called, we first check if the queue is empty; if so, return $\textit{false}$. Otherwise, we decrement $\textit{size}$ by 1.
-
-When $\textit{getFront}$ is called, we first check if the queue is empty; if so, return $-1$. Otherwise, we return $q[\textit{front}]$.
-
-When $\textit{getRear}$ is called, we first check if the queue is empty; if so, return $-1$. Otherwise, we compute the position of the rear element (using $\textit{front}$ and $\textit{size}$) and return the element at that position.
-
-When $\textit{isEmpty}$ is called, we check whether $\textit{size}$ equals $0$.
-
-When $\textit{isFull}$ is called, we check whether $\textit{size}$ equals $\textit{capacity}$.
-
-All operations above have a time complexity of $O(1)$ and a space complexity of $O(k)$, where $k$ is the capacity of the deque.
+A doubly linked list stores the live elements in queue order. Insert and remove at the required ends and reject insertion when the capacity is reached. Each operation takes O(1) time, with O(k) space for capacity k.
 
 ### C++20 solution
 
 ```cpp
 class MyCircularDeque {
+    int capacity;
+    list<int> values;
 public:
-    vector<int> q;
-    int front = 0;
-    int size = 0;
-    int capacity = 0;
-
-    MyCircularDeque(int k) {
-        q.assign(k, 0);
-        capacity = k;
-    }
-
-    bool insertFront(int value) {
-        if (isFull()) {
-            return false;
-        }
-        if (!isEmpty()) {
-            front = (front - 1 + capacity) % capacity;
-        }
-        q[front] = value;
-        ++size;
-        return true;
-    }
+    MyCircularDeque(int k) : capacity(k) {}
 
     bool insertLast(int value) {
-        if (isFull()) {
-            return false;
-        }
-        int idx = (front + size) % capacity;
-        q[idx] = value;
-        ++size;
+        if (isFull()) return false;
+        values.push_back(value);
         return true;
     }
 
     bool deleteFront() {
-        if (isEmpty()) {
-            return false;
-        }
-        front = (front + 1) % capacity;
-        --size;
+        if (isEmpty()) return false;
+        values.pop_front();
+        return true;
+    }
+
+    bool insertFront(int value) {
+        if (isFull()) return false;
+        values.push_front(value);
         return true;
     }
 
     bool deleteLast() {
-        if (isEmpty()) {
-            return false;
-        }
-        --size;
+        if (isEmpty()) return false;
+        values.pop_back();
         return true;
     }
 
-    int getFront() {
-        return isEmpty() ? -1 : q[front];
-    }
-
-    int getRear() {
-        return isEmpty() ? -1 : q[(front + size - 1) % capacity];
-    }
-
-    bool isEmpty() {
-        return size == 0;
-    }
-
-    bool isFull() {
-        return size == capacity;
-    }
+    int getFront() { return isEmpty() ? -1 : values.front(); }
+    int getRear() { return isEmpty() ? -1 : values.back(); }
+    bool isEmpty() { return values.empty(); }
+    bool isFull() { return values.size() == capacity; }
 };
 ```
 

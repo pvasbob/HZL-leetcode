@@ -1,6 +1,6 @@
 # 1. Array & String — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -129,11 +129,7 @@ You can return the answer in any order.
 
 ### Approach and complexity
 
-We can use a hash table $d$ to store each element and its corresponding index.
-
-Traverse the array $\textit{nums}$, for the current element $\textit{nums}[i]$, we first check if $\textit{target} - \textit{nums}[i]$ is in the hash table $d$. If it is in $d$, it means the $\textit{target}$ value has been found, and we return the indices of $\textit{target} - \textit{nums}[i]$ and $i$.
-
-The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is the length of the array $\textit{nums}$.
+Build an array of values with their original indices, sort it, and scan from both ends. For a sum below target, even pairing the left value with the largest remaining value is insufficient. For a sum above target, the right value is too large even with the smallest remaining value. Time O(n log n), space O(n).
 
 ### C++20 solution
 
@@ -141,15 +137,20 @@ The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is 
 class Solution {
 public:
     vector<int> twoSum(vector<int>& nums, int target) {
-        unordered_map<int, int> d;
-        for (int i = 0;; ++i) {
-            int x = nums[i];
-            int y = target - x;
-            if (d.contains(y)) {
-                return {d[y], i};
+        vector<pair<int, int>> indexed;
+        for (int i = 0; i < nums.size(); ++i) indexed.emplace_back(nums[i], i);
+        ranges::sort(indexed);
+        int left = 0, right = indexed.size() - 1;
+        while (left < right) {
+            long long sum = 1LL * indexed[left].first + indexed[right].first;
+            if (sum == target) {
+                auto [first, second] = minmax(indexed[left].second, indexed[right].second);
+                return {first, second};
             }
-            d[x] = i;
+            if (sum < target) ++left;
+            else --right;
         }
+        return {};
     }
 };
 ```
@@ -970,9 +971,7 @@ Given an integer array `nums`, return `true` if any value appears **at least twi
 
 ### Approach and complexity
 
-We traverse the array and record the elements that have appeared in the hash table $s$. If an element appears for the second time, it means that there are duplicate elements in the array, and we directly return `true`.
-
-The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is the length of the array $\textit{nums}$.
+Sort the array to bring equal values together, then scan neighboring pairs for equality. Time O(n log n), auxiliary space O(log n) for sorting.
 
 ### C++20 solution
 
@@ -980,8 +979,8 @@ The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is 
 class Solution {
 public:
     bool containsDuplicate(vector<int>& nums) {
-        unordered_set<int> s(nums.begin(), nums.end());
-        return s.size() < nums.size();
+        ranges::sort(nums);
+        return adjacent_find(nums.begin(), nums.end()) != nums.end();
     }
 };
 ```
@@ -1365,37 +1364,31 @@ Given a string `s`, return the longest palindromic substring in `s`.
 
 ### Approach and complexity
 
-Interleave virtual separators with characters and maintain the rightmost known palindrome. Mirror radii give a safe initial radius inside that palindrome; expand only beyond known bounds. Each successful new boundary expansion advances the right boundary, giving linear total work. A virtual radius equals the palindrome length in the original string.
-
-Time O(n); auxiliary space O(n). Center expansion uses O(1) auxiliary space but O(n²) worst-case time.
+Expand from every possible palindrome center. Use both a single-character center and the gap between adjacent characters, extending while the endpoints match. Keep just the best start and length. Time O(n²), auxiliary space O(1).
 
 ### C++20 solution
 
 ```cpp
 class Solution {
-
-    vector<int> radii(const string& s) {
-        // Separators occupy even indices; characters occupy odd indices.
-        int m = 2 * static_cast<int>(s.size()) + 1;
-        vector<int> p(m);
-        auto equal = [&](int a, int b) {
-            return a % 2 == b % 2 && (a % 2 == 0 || s[a / 2] == s[b / 2]);
-        };
-        int center = 0, right = 0;
-        for (int i = 0; i < m; ++i) {
-            if (i < right) p[i] = min(right - i, p[2 * center - i]);
-            while (i - p[i] - 1 >= 0 && i + p[i] + 1 < m &&
-                   equal(i - p[i] - 1, i + p[i] + 1)) ++p[i];
-            if (i + p[i] > right) { center = i; right = i + p[i]; }
-        }
-        return p;
-    }
-
 public:
     string longestPalindrome(string s) {
-        auto p = radii(s);
-        int center = ranges::max_element(p) - p.begin();
-        return s.substr((center - p[center]) / 2, p[center]);
+        int n = s.size(), bestStart = 0, bestLength = 0;
+        auto expand = [&](int left, int right) {
+            while (left >= 0 && right < n && s[left] == s[right]) {
+                --left;
+                ++right;
+            }
+            int length = right - left - 1;
+            if (length > bestLength) {
+                bestStart = left + 1;
+                bestLength = length;
+            }
+        };
+        for (int center = 0; center < n; ++center) {
+            expand(center, center);
+            expand(center, center + 1);
+        }
+        return s.substr(bestStart, bestLength);
     }
 };
 ```
@@ -1985,9 +1978,7 @@ Given an `m x n` `matrix`, return all elements of the `matrix` in spiral order.
 
 ### Approach and complexity
 
-Notice that the range of matrix element values is $[-100, 100]$. Therefore, we can add a large value, such as $300$, to the visited elements. This way, we only need to check if the visited element is greater than $100$, without needing extra space to record whether it has been visited. If we need to restore the original values of the visited elements, we can traverse the matrix again after the traversal is complete and subtract $300$ from all elements.
-
-The time complexity is $O(mn)$, and the space complexity is $O(1)$, where $m$ and $n$ are the number of rows and columns of the matrix, respectively.
+Maintain four boundaries around the unvisited rectangle. Walk the top, right, bottom and left edges in that order, shrinking each boundary as you go. Check that the rectangle still exists before walking either return edge. Time O(mn), auxiliary space O(1).
 
 ### C++20 solution
 
@@ -1995,26 +1986,25 @@ The time complexity is $O(mn)$, and the space complexity is $O(1)$, where $m$ an
 class Solution {
 public:
     vector<int> spiralOrder(vector<vector<int>>& matrix) {
-        int m = matrix.size(), n = matrix[0].size();
-        int dirs[5] = {0, 1, 0, -1, 0};
-        int i = 0, j = 0, k = 0;
-        vector<int> ans;
-        for (int h = m * n; h; --h) {
-            ans.push_back(matrix[i][j]);
-            matrix[i][j] += 300;
-            int x = i + dirs[k], y = j + dirs[k + 1];
-            if (x < 0 || x >= m || y < 0 || y >= n || matrix[x][y] > 100) {
-                k = (k + 1) % 4;
+        int top = 0, bottom = matrix.size() - 1;
+        int left = 0, right = matrix.front().size() - 1;
+        vector<int> result;
+        result.reserve(matrix.size() * matrix.front().size());
+        while (top <= bottom && left <= right) {
+            for (int col = left; col <= right; ++col) result.push_back(matrix[top][col]);
+            ++top;
+            for (int row = top; row <= bottom; ++row) result.push_back(matrix[row][right]);
+            --right;
+            if (top <= bottom) {
+                for (int col = right; col >= left; --col) result.push_back(matrix[bottom][col]);
+                --bottom;
             }
-            i += dirs[k];
-            j += dirs[k + 1];
-        }
-        for (i = 0; i < m; ++i) {
-            for (j = 0; j < n; ++j) {
-                matrix[i][j] -= 300;
+            if (left <= right) {
+                for (int row = bottom; row >= top; --row) result.push_back(matrix[row][left]);
+                ++left;
             }
         }
-        return ans;
+        return result;
     }
 };
 ```
@@ -2420,9 +2410,7 @@ You must write an algorithm that runs in `O(n)` time.
 
 ### Approach and complexity
 
-Similar to Solution 1, we use a hash table $s$ to store all the elements in the array and a variable $\textit{ans}$ to record the length of the longest consecutive sequence. However, we no longer use a hash table $d$ to record the length of the consecutive sequence each element $x$ belongs to. During the iteration, we skip elements where $x-1$ is also in the hash table $s$. If $x-1$ is in the hash table $s$, then $x$ is definitely not the start of a consecutive sequence, so we can directly skip $x$.
-
-The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is the length of the array $\textit{nums}$.
+Sort the array and scan neighboring values. Skip duplicates, extend the run across differences of one, and restart at larger gaps. Time O(n log n), auxiliary space O(log n) for sorting.
 
 ### C++20 solution
 
@@ -2430,18 +2418,15 @@ The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is 
 class Solution {
 public:
     int longestConsecutive(vector<int>& nums) {
-        unordered_set<int> s(nums.begin(), nums.end());
-        int ans = 0;
-        for (int x : s) {
-            if (!s.contains(x - 1)) {
-                int y = x + 1;
-                while (s.contains(y)) {
-                    y++;
-                }
-                ans = max(ans, y - x);
-            }
+        if (nums.empty()) return 0;
+        ranges::sort(nums);
+        int run = 1, best = 1;
+        for (int i = 1; i < nums.size(); ++i) {
+            if (nums[i] == nums[i - 1]) continue;
+            run = (1LL * nums[i] - nums[i - 1] == 1) ? run + 1 : 1;
+            best = max(best, run);
         }
-        return ans;
+        return best;
     }
 };
 ```

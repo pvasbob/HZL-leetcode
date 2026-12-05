@@ -1,6 +1,6 @@
 # 10. Greedy Algorithms — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -607,23 +607,7 @@ Given an integer array `nums`, find the subarray with the largest sum, and retur
 
 ### Approach and complexity
 
-We define $f[i]$ to represent the maximum sum of a contiguous subarray ending at element $\textit{nums}[i]$. Initially, $f[0] = \textit{nums}[0]$. The final answer we seek is $\max_{0 \leq i < n} f[i]$.
-
-Consider $f[i]$ for $i \geq 1$. Its state transition equation is:
-
-$$
-f[i] = \max(f[i - 1] + \textit{nums}[i], \textit{nums}[i])
-$$
-
-That is:
-
-$$
-f[i] = \max(f[i - 1], 0) + \textit{nums}[i]
-$$
-
-Since $f[i]$ is only related to $f[i - 1]$, we can use a single variable $f$ to maintain the current value of $f[i]$ and perform the state transition. The answer is $\max_{0 \leq i < n} f$.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the array $\textit{nums}$.
+Grow a running segment and record its sum before each decision. When its sum is negative, drop it: adding a negative prefix cannot improve any later segment that starts after it. Updating the maximum before dropping the segment handles arrays containing only negative values. Time O(n), space O(1).
 
 ### C++20 solution
 
@@ -631,12 +615,13 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     int maxSubArray(vector<int>& nums) {
-        int ans = nums[0], f = nums[0];
-        for (int i = 1; i < nums.size(); ++i) {
-            f = max(f, 0) + nums[i];
-            ans = max(ans, f);
+        int best = nums.front(), sum = 0;
+        for (int value : nums) {
+            sum += value;
+            best = max(best, sum);
+            if (sum < 0) sum = 0;
         }
-        return ans;
+        return best;
     }
 };
 ```
@@ -666,9 +651,7 @@ Reconstruct and return the queue that is represented by the input array `people`
 
 ### Approach and complexity
 
-Sort heights ascending and k descending for equal heights. At placement time all empty positions will be filled by people at least as tall. Put the current person in the (k+1)th empty position. Descending k for equal heights preserves the required number of peers before each person. A Fenwick tree locates the kth empty position in logarithmic time.
-
-Time O(n log n); auxiliary space O(n), excluding output.
+Place people from tallest to shortest, breaking height ties by increasing k. Insert each person at index k, where exactly k already placed people are in front. Any person placed later with a smaller height cannot change that count. Time O(n²) due to vector shifts, auxiliary space O(log n) for sorting beyond the result.
 
 ### C++20 solution
 
@@ -677,23 +660,12 @@ class Solution {
 public:
     vector<vector<int>> reconstructQueue(vector<vector<int>>& people) {
         ranges::sort(people, [](const auto& a, const auto& b) {
-            return a[0] != b[0] ? a[0] < b[0] : a[1] > b[1];
+            if (a[0] != b[0]) return a[0] > b[0];
+            return a[1] < b[1];
         });
-        int n = people.size();
-        vector<int> tree(n + 1);
-        for (int i = 1; i <= n; ++i) tree[i] = i & -i; // Initially every slot is empty.
-        vector<vector<int>> result(n);
-        for (const auto& person : people) {
-            int rank = person[1] + 1, index = 0;
-            for (unsigned step = bit_floor(static_cast<unsigned>(n)); step; step >>= 1) {
-                int candidate = index + static_cast<int>(step);
-                if (candidate <= n && tree[candidate] < rank) {
-                    index = candidate; rank -= tree[candidate];
-                }
-            }
-            result[index] = person;
-            for (int i = index + 1; i <= n; i += i & -i) --tree[i];
-        }
+        vector<vector<int>> result;
+        result.reserve(people.size());
+        for (const auto& person : people) result.insert(result.begin() + person[1], person);
         return result;
     }
 };
@@ -1008,13 +980,7 @@ Given an integer array `nums`, return the length of the longest **wiggle subsequ
 
 ### Approach and complexity
 
-We define $f[i]$ as the length of the wiggle sequence ending at the $i$th element with an upward trend, and $g[i]$ as the length of the wiggle sequence ending at the $i$th element with a downward trend. Initially, $f[0] = g[0] = 1$ because when there is only one element, the length of the wiggle sequence is $1$. Initialize the answer as $1$.
-
-For $f[i]$, where $i \geq 1$, we enumerate $j$ in the range $[0, i)$, if $\textit{nums}[j] < \textit{nums}[i]$, it means that $i$ can be appended after $j$ to form an upward wiggle sequence, then $f[i] = \max(f[i], g[j] + 1)$; if $\textit{nums}[j] > \textit{nums}[i]$, it means that $i$ can be appended after $j$ to form a downward wiggle sequence, then $g[i] = \max(g[i], f[j] + 1)$. Then we update the answer to $\max(f[i], g[i])$.
-
-Finally, we return the answer.
-
-The time complexity is $O(n^2)$, and the space complexity is $O(n)$, where $n$ is the length of the array $\textit{nums}$.
+Greedily keep the most extreme endpoint of each monotone run. Replacing an endpoint by a larger peak or a smaller valley preserves every possible next turn. Count the first movement and each sign reversal, ignoring ties. Time O(n), space O(1).
 
 ### C++20 solution
 
@@ -1022,21 +988,15 @@ The time complexity is $O(n^2)$, and the space complexity is $O(n)$, where $n$ i
 class Solution {
 public:
     int wiggleMaxLength(vector<int>& nums) {
-        int n = nums.size();
-        int ans = 1;
-        vector<int> f(n, 1);
-        vector<int> g(n, 1);
-        for (int i = 1; i < n; ++i) {
-            for (int j = 0; j < i; ++j) {
-                if (nums[j] < nums[i]) {
-                    f[i] = max(f[i], g[j] + 1);
-                } else if (nums[j] > nums[i]) {
-                    g[i] = max(g[i], f[j] + 1);
-                }
+        int length = 1, direction = 0;
+        for (int i = 1; i < nums.size(); ++i) {
+            int next = (nums[i] > nums[i - 1]) - (nums[i] < nums[i - 1]);
+            if (next != 0 && next != direction) {
+                ++length;
+                direction = next;
             }
-            ans = max({ans, f[i], g[i]});
         }
-        return ans;
+        return length;
     }
 };
 ```
@@ -2459,9 +2419,7 @@ Return the sum of the **chemistry** of all the teams, or return `-1` if there is
 
 ### Approach and complexity
 
-Every team must have target=sum/(n/2). For each player, consume an available complement or store that player for a later match. Reject complements outside the allowed value domain before indexing; count matched teams to detect leftovers.
-
-Time O(n+U); auxiliary space O(U), U=1001.
+Sort skills and pair the smallest remaining player with the largest. Any common target must pair these extremes: otherwise the smallest player’s partner is below the maximum and the largest player’s partner is above the minimum, giving different sums. Check every forced pair against the same target. Time O(n log n), auxiliary space O(log n).
 
 ### C++20 solution
 
@@ -2469,20 +2427,14 @@ Time O(n+U); auxiliary space O(U), U=1001.
 class Solution {
 public:
     long long dividePlayers(vector<int>& skill) {
-        int teams = skill.size() / 2;
-        int sum = accumulate(skill.begin(), skill.end(), 0);
-        if (sum % teams) return -1;
-        int target = sum / teams;
-        array<int, 1001> waiting{};
+        ranges::sort(skill);
+        int target = skill.front() + skill.back();
         long long chemistry = 0;
-        int matched = 0;
-        for (int x : skill) {
-            int y = target - x;
-            if (y < 1 || y > 1000) return -1;
-            if (waiting[y]) { --waiting[y]; ++matched; chemistry += 1LL * x * y; }
-            else ++waiting[x];
+        for (int left = 0, right = skill.size() - 1; left < right; ++left, --right) {
+            if (skill[left] + skill[right] != target) return -1;
+            chemistry += 1LL * skill[left] * skill[right];
         }
-        return matched == teams ? chemistry : -1;
+        return chemistry;
     }
 };
 ```

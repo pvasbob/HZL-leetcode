@@ -74,8 +74,15 @@ def main():
     snippets, preamble = extract()
     cases = json.loads((ROOT/'tools/smoke_cases.json').read_text())
     cases += json.loads((ROOT/'tools/regression_cases.json').read_text())
-    ids = sorted({case['id'] for case in cases})
-    batches = [ids[i:i+30] for i in range(0,len(ids),30)]
+    cases_by_problem = {}
+    for case in cases:
+        cases_by_problem.setdefault(case['id'], []).append(case['body'])
+    variants = {}
+    for (category, problem), code in snippets.items():
+        if problem in cases_by_problem:
+            variants.setdefault((problem, code), []).append(category)
+    entries = [(problem, categories, code) for (problem, code), categories in variants.items()]
+    batches = [entries[i:i+30] for i in range(0, len(entries), 30)]
     with tempfile.TemporaryDirectory(prefix='hzl-smoke-') as folder:
         temp=Path(folder)
         (temp/'preamble.hpp').write_text(preamble+'\n')
@@ -83,22 +90,25 @@ def main():
         def run(item):
             batch_index,batch=item
             source=['#include "preamble.hpp"',STUBS,SUPPORT]
-            for i in batch:
-                source.append(f'namespace lc{i} {{\n'+snippets[i]+'\n}')
-            calls=[]
-            for j,case in enumerate(cases):
-                i=case['id']
-                if i not in batch:continue
-                source.append(f'void test{j}() {{ using namespace lc{i};\n'+case['body']+'\n}')
-                calls.append(f'cerr << "RUN {i}:{j}\\n"; try {{ test{j}(); cout << "PASS {i}:{j}\\n"; }} catch (const exception& e) {{ cout << "FAIL {i}:{j}: " << e.what() << "\\n"; ++failed; }}')
+            labels = []
+            calls = []
+            for index, (problem, categories, code) in enumerate(batch):
+                source.append(f'namespace variant{index} {{\n' + code + '\n}')
+                label = f'LC {problem} categories {categories}'
+                labels.append(label)
+                for case_index, body in enumerate(cases_by_problem[problem]):
+                    name = f'test{index}_{case_index}'
+                    source.append(f'void {name}() {{ using namespace variant{index};\n{body}\n}}')
+                    case_label = f'{label}, case {case_index + 1}'
+                    calls.append(f'cerr << "RUN {case_label}\\n"; try {{ {name}(); cout << "PASS {case_label}\\n"; }} catch (const exception& e) {{ cout << "FAIL {case_label}: " << e.what() << "\\n"; ++failed; }}')
             source.append('int main() { int failed=0;\n'+'\n'.join(calls)+'\nreturn failed ? 1 : 0;}')
             path=temp/f'batch{batch_index}.cpp';exe=temp/f'batch{batch_index}'
             path.write_text('\n'.join(source))
             compile_result=subprocess.run(['g++','-std=c++20','-pedantic-errors','-O0','-g0','-fsanitize=undefined','-fno-sanitize-recover=undefined','-D_GLIBCXX_ASSERTIONS',str(path),'-o',str(exe)],capture_output=True,text=True)
-            if compile_result.returncode:return {'batch':batch,'compile_error':compile_result.stderr.replace(str(temp)+'/','')}
+            if compile_result.returncode:return {'batch':labels,'compile_error':compile_result.stderr.replace(str(temp)+'/','')}
             result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=120)
             failures=[line for line in result.stdout.splitlines() if line.startswith('FAIL')]
-            record={'batch':batch,'passed':result.stdout.count('PASS '),'failures':failures,'exit':result.returncode}
+            record={'batch':labels,'passed':result.stdout.count('PASS '),'failures':failures,'exit':result.returncode}
             if result.returncode and not failures:record['runtime_error']='\n'.join(result.stderr.splitlines()[-8:])
             return record
         results=[]
@@ -106,9 +116,15 @@ def main():
             for result in executor.map(run,enumerate(batches)):
                 results.append(result)
                 print(json.dumps(result),flush=True)
-        report={'cases':len(cases),'problems':len(ids),'passed':sum(r.get('passed',0) for r in results),'batches':results}
+        report = {
+            'cases': sum(len(cases_by_problem[problem]) for problem, _, _ in entries),
+            'problems': len(cases_by_problem),
+            'submissions': len(entries),
+            'passed': sum(r.get('passed', 0) for r in results),
+            'batches': results,
+        }
         (ROOT/'docs/SMOKE_TEST_REPORT.json').write_text(json.dumps(report,indent=2)+'\n')
-        print(f'Examples passed: {report["passed"]}/{len(cases)} across {len(ids)} problems.',flush=True)
+        print(f'Runtime checks: {report["passed"]}/{report["cases"]} passed across {len(entries)} submissions.', flush=True)
         return any(r.get('compile_error') or r.get('exit',1) for r in results)
 
 if __name__=='__main__':

@@ -1,6 +1,6 @@
 # 12. Bit Manipulation & Math — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -745,9 +745,7 @@ Follow up:
 
 ### Approach and complexity
 
-Treat i→nums[i] as a functional graph. Values in [1,n] keep every step valid; the repeated value is the cycle entry reachable from index zero. First find a meeting inside the cycle, then restart one pointer at zero and advance both to the entry.
-
-Time O(n); auxiliary space O(1). Does not modify the input.
+Compare set-bit counts among the input values against the counts in 1 through n. If the duplicate has a bit set, its extra copies add more ones than the missing values can remove at that bit. If it has a zero there, extra copies add none. Restore every bit with a positive excess. Time O(n log(n+1)), space O(1).
 
 ### C++20 solution
 
@@ -755,11 +753,16 @@ Time O(n); auxiliary space O(1). Does not modify the input.
 class Solution {
 public:
     int findDuplicate(vector<int>& nums) {
-        int slow = 0, fast = 0;
-        do { slow = nums[slow]; fast = nums[nums[fast]]; } while (slow != fast);
-        slow = 0;
-        while (slow != fast) { slow = nums[slow]; fast = nums[fast]; }
-        return slow;
+        unsigned n = nums.size() - 1, duplicate = 0;
+        for (unsigned bit = 1; bit <= n; bit <<= 1) {
+            int excess = (nums[0] & bit) != 0;
+            for (unsigned i = 1; i <= n; ++i) {
+                excess += (nums[i] & bit) != 0;
+                excess -= (i & bit) != 0;
+            }
+            if (excess > 0) duplicate |= bit;
+        }
+        return duplicate;
     }
 };
 ```
@@ -2037,14 +2040,7 @@ The solution set **must not** contain duplicate subsets. Return the solution in 
 
 ### Approach and complexity
 
-We design a function $\textit{dfs}(i)$, which represents starting the search from the $i$th element of the array for all subsets. The execution logic of the function $\textit{dfs}(i)$ is as follows:
-
-- If $i = n$, it means the current search has ended. Add the current subset $t$ to the answer array $\textit{ans}$, and then return.
-- Otherwise, we can choose not to select the current element and directly execute $\textit{dfs}(i + 1)$; or we can choose the current element, i.e., add the current element $\textit{nums}[i]$ to the subset $t$, and then execute $\textit{dfs}(i + 1)$. Note that we need to remove $\textit{nums}[i]$ from the subset $t$ after executing $\textit{dfs}(i + 1)$ (backtracking).
-
-In the main function, we call $\textit{dfs}(0)$, i.e., start searching all subsets from the first element of the array. Finally, return the answer array $\textit{ans}$.
-
-The time complexity is $O(n 2^n)$, and the space complexity is $O(n)$, where $n$ is the length of the array. There are a total of $2^n$ subsets, and each subset takes $O(n)$ time to construct.
+Treat each n-bit mask as a subset. Bit i indicates whether to include nums[i]. Enumerate all masks and emit their selected values. Time O(n·2ⁿ), auxiliary space O(1) beyond the output.
 
 ### C++20 solution
 
@@ -2052,20 +2048,15 @@ The time complexity is $O(n 2^n)$, and the space complexity is $O(n)$, where $n$
 class Solution {
 public:
     vector<vector<int>> subsets(vector<int>& nums) {
-        vector<vector<int>> ans;
-        vector<int> t;
-        function<void(int)> dfs = [&](int i) -> void {
-            if (i == nums.size()) {
-                ans.push_back(t);
-                return;
-            }
-            dfs(i + 1);
-            t.push_back(nums[i]);
-            dfs(i + 1);
-            t.pop_back();
-        };
-        dfs(0);
-        return ans;
+        int n = nums.size();
+        vector<vector<int>> result;
+        result.reserve(1U << n);
+        for (unsigned mask = 0; mask < (1U << n); ++mask) {
+            result.emplace_back();
+            for (int i = 0; i < n; ++i)
+                if (mask & (1U << i)) result.back().push_back(nums[i]);
+        }
+        return result;
     }
 };
 ```

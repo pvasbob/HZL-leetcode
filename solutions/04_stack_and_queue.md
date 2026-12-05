@@ -1,6 +1,6 @@
 # 4. Stack & Queue — C++20 solutions
 
-50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems are deliberately included in every applicable category.
+50 problems, in the order of the original category list. Each solution is independent: paste only its code into the corresponding LeetCode editor. Repeated problems use the method practiced in the current category.
 
 **C++20 setup.** LeetCode supplies standard headers and problem-specific types (`ListNode`, `TreeNode`, `Node`, `MountainArray`) and APIs such as `isBadVersion`. For local compilation, add the following standard-library preamble and the exact types/API from the problem. A snippet is a judge submission, not a standalone executable.
 
@@ -804,9 +804,7 @@ Given `n` non-negative integers representing an elevation map where the width of
 
 ### Approach and complexity
 
-Advance the side with the smaller current boundary. That side has an opposite boundary at least as high, so its water is determined by its running maximum. Each index is finalized once.
-
-Time O(n); auxiliary space O(1).
+Keep a monotonic stack of boundary indices. A taller bar closes basins above each popped bottom. The new stack top supplies the left boundary and the current bar supplies the right boundary. Time O(n), space O(n).
 
 ### C++20 solution
 
@@ -814,16 +812,17 @@ Time O(n); auxiliary space O(1).
 class Solution {
 public:
     int trap(vector<int>& height) {
-        int left = 0, right = static_cast<int>(height.size()) - 1;
-        int leftMax = 0, rightMax = 0, water = 0;
-        while (left <= right) {
-            if (height[left] <= height[right]) {
-                leftMax = max(leftMax, height[left]);
-                water += leftMax - height[left++];
-            } else {
-                rightMax = max(rightMax, height[right]);
-                water += rightMax - height[right--];
+        vector<int> boundary;
+        int water = 0;
+        for (int right = 0; right < height.size(); ++right) {
+            while (!boundary.empty() && height[right] > height[boundary.back()]) {
+                int bottom = boundary.back();
+                boundary.pop_back();
+                if (boundary.empty()) break;
+                int left = boundary.back();
+                water += (right - left - 1) * (min(height[left], height[right]) - height[bottom]);
             }
+            boundary.push_back(right);
         }
         return water;
     }
@@ -1162,9 +1161,7 @@ Given a string containing just the characters `'('` and `')'`, return the length
 
 ### Approach and complexity
 
-Count opening and closing parentheses left to right; equal counts give a valid suffix of the current segment, while more closings force a reset. The reverse scan handles segments with excess openings by symmetrically resetting when openings exceed closings.
-
-Time O(n); auxiliary space O(1).
+Keep unmatched opening indices on a stack above the last unmatched closing index. A closing parenthesis pops the stack. If it empties the stack, use its index as the new base. Otherwise the current index minus the top is the valid suffix length. Time O(n), space O(n).
 
 ### C++20 solution
 
@@ -1172,19 +1169,18 @@ Time O(n); auxiliary space O(1).
 class Solution {
 public:
     int longestValidParentheses(string s) {
-        int open = 0, close = 0, best = 0;
-        for (char c : s) {
-            c == '(' ? ++open : ++close;
-            if (open == close) best = max(best, 2 * close);
-            else if (close > open) open = close = 0;
+        vector<int> indices{-1};
+        int longest = 0;
+        for (int i = 0; i < s.size(); ++i) {
+            if (s[i] == '(') {
+                indices.push_back(i);
+            } else {
+                indices.pop_back();
+                if (indices.empty()) indices.push_back(i);
+                else longest = max(longest, i - indices.back());
+            }
         }
-        open = close = 0;
-        for (auto it = s.rbegin(); it != s.rend(); ++it) {
-            *it == '(' ? ++open : ++close;
-            if (open == close) best = max(best, 2 * open);
-            else if (open > close) open = close = 0;
-        }
-        return best;
+        return longest;
     }
 };
 ```
@@ -1402,9 +1398,7 @@ Return the number of car fleets that will arrive at the destination.
 
 ### Approach and complexity
 
-Sort cars by position and scan from nearest to farthest from the target. A following car with arrival time no greater than the leading fleet merges into it; only a strictly larger arrival time starts a new fleet.
-
-Time O(n log n); auxiliary space O(n) for sorted car data.
+Sort cars by position and scan from the target backward. Keep a stack of fleet arrival times. A car forms a new fleet only if its arrival time is greater than the time at the top. Compare times by cross multiplication. Time O(n log n), space O(n).
 
 ### C++20 solution
 
@@ -1412,22 +1406,16 @@ Time O(n log n); auxiliary space O(n) for sorted car data.
 class Solution {
 public:
     int carFleet(int target, vector<int>& position, vector<int>& speed) {
-        int n = position.size();
-        vector<int> idx(n);
-        iota(idx.begin(), idx.end(), 0);
-        ranges::sort(idx, [&](int i, int j) {
-            return position[i] > position[j];
-        });
-        int ans = 0;
-        double pre = 0;
-        for (int i : idx) {
-            double t = 1.0 * (target - position[i]) / speed[i];
-            if (t > pre) {
-                ++ans;
-                pre = t;
-            }
+        vector<pair<int, int>> cars;
+        for (int i = 0; i < position.size(); ++i) cars.emplace_back(position[i], speed[i]);
+        ranges::sort(cars, greater<>());
+        stack<pair<int, int>> fleets;
+        for (auto [start, velocity] : cars) {
+            int distance = target - start;
+            if (fleets.empty() || 1LL * distance * fleets.top().second > 1LL * fleets.top().first * velocity)
+                fleets.emplace(distance, velocity);
         }
-        return ans;
+        return fleets.size();
     }
 };
 ```
@@ -1673,14 +1661,7 @@ Formally, a parentheses string is valid if and only if:
 
 ### Approach and complexity
 
-First, we scan from left to right and remove the extra right parentheses. Then, we scan from right to left and remove the extra left parentheses.
-
-The time complexity is $O(n)$, and the space complexity is $O(n)$, where $n$ is the length of the string $s$.
-
-Similar problems:
-
-- [678. Valid Parenthesis String](https://github.com/doocs/leetcode/blob/main/solution/0600-0699/0678.Valid%20Parenthesis%20String/README_EN.md)
-- [2116. Check if a Parentheses String Can Be Valid](https://github.com/doocs/leetcode/blob/main/solution/2100-2199/2116.Check%20if%20a%20Parentheses%20String%20Can%20Be%20Valid/README_EN.md)
+Stack the indices of unmatched openings. Match each close to the stack top when possible and mark surplus closes for removal. Mark the remaining openings, then copy the unmarked characters. Time O(n), auxiliary space O(n).
 
 ### C++20 solution
 
@@ -1688,30 +1669,18 @@ Similar problems:
 class Solution {
 public:
     string minRemoveToMakeValid(string s) {
-        string stk;
-        int x = 0;
-        for (char& c : s) {
-            if (c == ')' && x == 0) continue;
-            if (c == '(')
-                ++x;
-            else if (c == ')')
-                --x;
-            stk.push_back(c);
+        vector<int> openings;
+        for (int i = 0; i < s.size(); ++i) {
+            if (s[i] == '(') {
+                openings.push_back(i);
+            } else if (s[i] == ')') {
+                if (openings.empty()) s[i] = '\0';
+                else openings.pop_back();
+            }
         }
-        string ans;
-        x = 0;
-        while (stk.size()) {
-            char c = stk.back();
-            stk.pop_back();
-            if (c == '(' && x == 0) continue;
-            if (c == ')')
-                ++x;
-            else if (c == '(')
-                --x;
-            ans.push_back(c);
-        }
-        ranges::reverse(ans);
-        return ans;
+        for (int i : openings) s[i] = '\0';
+        s.erase(remove(s.begin(), s.end(), '\0'), s.end());
+        return s;
     }
 };
 ```
@@ -1799,9 +1768,7 @@ The following rules define a **valid** string:
 
 ### Approach and complexity
 
-Scan twice, first from left to right to make sure that each of the closing brackets is matched successfully, and second from right to left to make sure that each of the opening brackets is matched successfully.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the string $s$.
+Keep separate stacks of opening and wildcard indices. Use an opening first when matching each closing parenthesis. Match leftover openings with later wildcards, comparing their indices. Time O(n), space O(n).
 
 ### C++20 solution
 
@@ -1809,25 +1776,18 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     bool checkValidString(string s) {
-        int x = 0, n = s.size();
-        for (int i = 0; i < n; ++i) {
-            if (s[i] != ')') {
-                ++x;
-            } else if (x) {
-                --x;
-            } else {
-                return false;
-            }
+        stack<int> openings, wildcards;
+        for (int i = 0; i < s.size(); ++i) {
+            if (s[i] == '(') openings.push(i);
+            else if (s[i] == '*') wildcards.push(i);
+            else if (!openings.empty()) openings.pop();
+            else if (!wildcards.empty()) wildcards.pop();
+            else return false;
         }
-        x = 0;
-        for (int i = n - 1; i >= 0; --i) {
-            if (s[i] != '(') {
-                ++x;
-            } else if (x) {
-                --x;
-            } else {
-                return false;
-            }
+        while (!openings.empty()) {
+            if (wildcards.empty() || wildcards.top() < openings.top()) return false;
+            openings.pop();
+            wildcards.pop();
         }
         return true;
     }
@@ -1865,20 +1825,7 @@ Return the minimum number of moves required to make `s` valid.
 
 ### Approach and complexity
 
-Solution 1 uses a stack to implement parenthesis matching, but we can also directly implement it through counting.
-
-Define a variable $\textit{cnt}$ to represent the current number of left parentheses to be matched, and a variable $\textit{ans}$ to record the answer. Initially, both variables are set to $0$.
-
-Iterate through each character $c$ in the string $s$:
-
-- If $c$ is a left parenthesis, increase the value of $\textit{cnt}$ by $1$;
-- If $c$ is a right parenthesis, at this point if $\textit{cnt} > 0$, it means that there are left parentheses that can be matched, so decrease the value of $\textit{cnt}$ by $1$; otherwise, it means that the current right parenthesis cannot be matched, so increase the value of $\textit{ans}$ by $1$.
-
-After the iteration ends, add the value of $\textit{cnt}$ to $\textit{ans}$, which is the answer.
-
-The Rust version uses `fold` over the bytes with $(\textit{ans}, \textit{cnt})$ as the state, so no explicit loop is needed; the greedy counting strategy is the same as above.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the string $s$.
+Push unmatched openings onto a stack. Each close pops an opening if available, or needs one inserted otherwise. Each opening still on the stack needs a closing partner. Time O(n), space O(n).
 
 ### C++20 solution
 
@@ -1886,17 +1833,14 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     int minAddToMakeValid(string s) {
-        int ans = 0, cnt = 0;
-        for (char c : s) {
-            if (c == '(')
-                ++cnt;
-            else if (cnt)
-                --cnt;
-            else
-                ++ans;
+        stack<char> openings;
+        int insertions = 0;
+        for (char ch : s) {
+            if (ch == '(') openings.push(ch);
+            else if (!openings.empty()) openings.pop();
+            else ++insertions;
         }
-        ans += cnt;
-        return ans;
+        return insertions + openings.size();
     }
 };
 ```
@@ -1930,30 +1874,7 @@ The **score** of a balanced parentheses string is based on the following rule:
 
 ### Approach and complexity
 
-By observing, we find that `()` is the only structure that contributes to the score, and the outer parentheses just add some multipliers to this structure. So, we only need to focus on `()`.
-
-We use $d$ to maintain the current depth of parentheses. For each `(`, we increase the depth by one, and for each `)`, we decrease the depth by one. When we encounter `()`, we add $2^d$ to the answer.
-
-Let's take `(()(()))` as an example. We first find the two closed parentheses `()` inside, and then add the corresponding $2^d$ to the score. In fact, we are calculating the score of `(()) + ((()))`.
-
-```bash
-( ( ) ( ( ) ) )
-  ^ ^   ^ ^
-
-( ( ) ) + ( ( ( ) ) )
-  ^ ^         ^ ^
-```
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the string.
-
-Related problems about parentheses:
-
-- [678. Valid Parenthesis String](https://github.com/doocs/leetcode/blob/main/solution/0600-0699/0678.Valid%20Parenthesis%20String/README.md)
-- [1021. Remove Outermost Parentheses](https://github.com/doocs/leetcode/blob/main/solution/1000-1099/1021.Remove%20Outermost%20Parentheses/README.md)
-- [1096. Brace Expansion II](https://github.com/doocs/leetcode/blob/main/solution/1000-1099/1096.Brace%20Expansion%20II/README.md)
-- [1249. Minimum Remove to Make Valid Parentheses](https://github.com/doocs/leetcode/blob/main/solution/1200-1299/1249.Minimum%20Remove%20to%20Make%20Valid%20Parentheses/README.md)
-- [1541. Minimum Insertions to Balance a Parentheses String](https://github.com/doocs/leetcode/blob/main/solution/1500-1599/1541.Minimum%20Insertions%20to%20Balance%20a%20Parentheses%20String/README.md)
-- [2116. Check if a Parentheses String Can Be Valid](https://github.com/doocs/leetcode/blob/main/solution/2100-2199/2116.Check%20if%20a%20Parentheses%20String%20Can%20Be%20Valid/README.md)
+Use a stack of scores, one per nesting frame plus the outer frame. Closing an empty frame contributes one to its parent. Closing a nonempty frame contributes twice its score. Time O(n), space O(n).
 
 ### C++20 solution
 
@@ -1961,18 +1882,17 @@ Related problems about parentheses:
 class Solution {
 public:
     int scoreOfParentheses(string s) {
-        int ans = 0, d = 0;
-        for (int i = 0; i < s.size(); ++i) {
-            if (s[i] == '(') {
-                ++d;
+        vector<int> score{0};
+        for (char ch : s) {
+            if (ch == '(') {
+                score.push_back(0);
             } else {
-                --d;
-                if (s[i - 1] == '(') {
-                    ans += 1 << d;
-                }
+                int inner = score.back();
+                score.pop_back();
+                score.back() += max(1, 2 * inner);
             }
         }
-        return ans;
+        return score.back();
     }
 };
 ```
@@ -2006,9 +1926,7 @@ Return `s` after removing the outermost parentheses of every primitive string in
 
 ### Approach and complexity
 
-Maintain nesting depth. Omit an opening parenthesis at depth zero and a closing one that returns depth to zero; these are exactly each primitive’s outer pair.
-
-Time O(n); auxiliary space O(1) beyond output.
+Track unmatched openings in a stack. Skip an opening when the stack was empty and a closing when popping it empties the stack. These are the two outer parentheses of each primitive. Time O(n), space O(n).
 
 ### C++20 solution
 
@@ -2016,20 +1934,18 @@ Time O(n); auxiliary space O(1) beyond output.
 class Solution {
 public:
     string removeOuterParentheses(string s) {
-        string ans;
-        int cnt = 0;
-        for (char& c : s) {
-            if (c == '(') {
-                if (++cnt > 1) {
-                    ans.push_back(c);
-                }
+        stack<char> openings;
+        string result;
+        for (char ch : s) {
+            if (ch == '(') {
+                if (!openings.empty()) result += ch;
+                openings.push(ch);
             } else {
-                if (--cnt) {
-                    ans.push_back(c);
-                }
+                openings.pop();
+                if (!openings.empty()) result += ch;
             }
         }
-        return ans;
+        return result;
     }
 };
 ```
@@ -2579,11 +2495,7 @@ Return the **time taken** for the person **initially** at position **k**** **(0-
 
 ### Approach and complexity
 
-According to the problem description, when the $k^{th}$ person finishes buying tickets, all the people in front of the $k^{th}$ person will not buy more tickets than the $k^{th}$ person, and all the people behind the $k^{th}$ person will not buy more tickets than the $k^{th}$ person minus $1$.
-
-Therefore, we can traverse the entire queue. For the $i^{th}$ person, if $i \leq k$, the time to buy tickets is $\min(\textit{tickets}[i], \textit{tickets}[k])$; otherwise, the time to buy tickets is $\min(\textit{tickets}[i], \textit{tickets}[k] - 1)$. We sum the buying time for all people to get the result.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the length of the queue.
+Queue the buyer indices. Each turn consumes one ticket and requeues buyers who still need tickets. Stop when buyer k gets the last ticket. Time O(n+T) for T simulated turns, space O(n).
 
 ### C++20 solution
 
@@ -2591,11 +2503,16 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     int timeRequiredToBuy(vector<int>& tickets, int k) {
-        int ans = 0;
-        for (int i = 0; i < tickets.size(); ++i) {
-            ans += min(tickets[i], i <= k ? tickets[k] : tickets[k] - 1);
+        queue<int> buyers;
+        for (int i = 0; i < tickets.size(); ++i) buyers.push(i);
+        int time = 0;
+        while (true) {
+            int buyer = buyers.front();
+            buyers.pop();
+            ++time;
+            if (--tickets[buyer] > 0) buyers.push(buyer);
+            else if (buyer == k) return time;
         }
-        return ans;
     }
 };
 ```
@@ -2707,15 +2624,7 @@ You are given two integer arrays `students` and `sandwiches` where `sandwiches[i
 
 ### Approach and complexity
 
-We observe that the positions of the students can be adjusted, but the positions of the sandwiches cannot be adjusted. That is to say, if the sandwich in front is not taken, then all the sandwiches behind cannot be taken.
-
-Therefore, we first use a counter $\textit{cnt}$ to count the types of sandwiches that students like and their corresponding quantities.
-
-Then we traverse the sandwiches. If we cannot find a student who likes this sandwich in $\textit{cnt}$, it means that the sandwiches behind cannot be taken, and we return the current number of remaining students.
-
-If the traversal is over, it means that all students have sandwiches to eat, and we return $0$.
-
-The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is the number of sandwiches.
+Queue the students and scan the sandwiches from the top. If the front student declines, requeue them. A full rotation with no accepted sandwich means every remaining student is unable to eat. Time O(n²), space O(n).
 
 ### C++20 solution
 
@@ -2723,14 +2632,21 @@ The time complexity is $O(n)$, and the space complexity is $O(1)$, where $n$ is 
 class Solution {
 public:
     int countStudents(vector<int>& students, vector<int>& sandwiches) {
-        int cnt[2] = {0};
-        for (int& v : students) ++cnt[v];
-        for (int& v : sandwiches) {
-            if (cnt[v]-- == 0) {
-                return cnt[v ^ 1];
+        queue<int> waiting;
+        for (int preference : students) waiting.push(preference);
+        int next = 0, declined = 0;
+        while (!waiting.empty() && declined < waiting.size()) {
+            int preference = waiting.front();
+            waiting.pop();
+            if (preference == sandwiches[next]) {
+                ++next;
+                declined = 0;
+            } else {
+                waiting.push(preference);
+                ++declined;
             }
         }
-        return 0;
+        return waiting.size();
     }
 };
 ```
@@ -2770,9 +2686,7 @@ Could you solve this problem in linear time with constant space?
 
 ### Approach and complexity
 
-Let survivor be the zero-based winner for a circle of size i−1. Removing the kth person in a size-i circle shifts the smaller circle’s origin by k, so the new winner is (survivor+k)%i. Build upward from size one, then convert to one-based indexing.
-
-Time O(n); auxiliary space O(1).
+Queue the players in circle order. Rotate k−1 players to the rear, then remove the front player. Repeat until one remains. Time O(nk), space O(n).
 
 ### C++20 solution
 
@@ -2780,9 +2694,17 @@ Time O(n); auxiliary space O(1).
 class Solution {
 public:
     int findTheWinner(int n, int k) {
-        int survivor = 0;
-        for (int size = 2; size <= n; ++size) survivor = (survivor + k) % size;
-        return survivor + 1;
+        queue<int> players;
+        for (int player = 1; player <= n; ++player) players.push(player);
+        while (players.size() > 1) {
+            int rotations = (k - 1) % players.size();
+            while (rotations-- > 0) {
+                players.push(players.front());
+                players.pop();
+            }
+            players.pop();
+        }
+        return players.front();
     }
 };
 ```
@@ -3228,9 +3150,7 @@ Given two words, `beginWord` and `endWord`, and a dictionary `wordList`, return 
 
 ### Approach and complexity
 
-Expand the smaller frontier of a bidirectional BFS and remove visited words. The first meeting connects two shortest distances; expanding the smaller frontier usually reduces explored states.
-
-Worst-case expected time O(N·26·L²), space O(NL), for N dictionary words of length L including string hashing/copying; bidirectional search improves typical exploration, not this worst-case bound.
+Use a FIFO queue to process one transformation depth at a time. Generate neighbors by changing one character, and erase each discovered dictionary word before enqueuing it. The first encounter with the destination gives the shortest length. For N dictionary words of length L and alphabet size A, expected time O(N·A·L²), space O(NL).
 
 ### C++20 solution
 
@@ -3238,39 +3158,30 @@ Worst-case expected time O(N·26·L²), space O(NL), for N dictionary words of l
 class Solution {
 public:
     int ladderLength(string beginWord, string endWord, vector<string>& wordList) {
-        unordered_set<string> words(wordList.begin(), wordList.end());
-        if (!words.count(endWord)) return 0;
-        queue<string> q1{{beginWord}};
-        queue<string> q2{{endWord}};
-        unordered_map<string, int> m1;
-        unordered_map<string, int> m2;
-        m1[beginWord] = 0;
-        m2[endWord] = 0;
-        while (!q1.empty() && !q2.empty()) {
-            int t = q1.size() <= q2.size() ? extend(m1, m2, q1, words) : extend(m2, m1, q2, words);
-            if (t != -1) return t + 1;
+        unordered_set<string> unseen(wordList.begin(), wordList.end());
+        if (!unseen.contains(endWord)) return 0;
+        unseen.erase(beginWord);
+        queue<string> pending;
+        pending.push(beginWord);
+        int length = 1;
+        while (!pending.empty()) {
+            int layer = pending.size();
+            while (layer-- > 0) {
+                string word = move(pending.front());
+                pending.pop();
+                if (word == endWord) return length;
+                for (char& letter : word) {
+                    char original = letter;
+                    for (char candidate = 'a'; candidate <= 'z'; ++candidate) {
+                        letter = candidate;
+                        if (unseen.erase(word)) pending.push(word);
+                    }
+                    letter = original;
+                }
+            }
+            ++length;
         }
         return 0;
-    }
-
-    int extend(unordered_map<string, int>& m1, unordered_map<string, int>& m2, queue<string>& q, unordered_set<string>& words) {
-        for (int i = q.size(); i > 0; --i) {
-            string s = q.front();
-            int step = m1[s];
-            q.pop();
-            for (int j = 0; j < s.size(); ++j) {
-                char ch = s[j];
-                for (char k = 'a'; k <= 'z'; ++k) {
-                    s[j] = k;
-                    if (!words.count(s) || m1.count(s)) continue;
-                    if (m2.count(s)) return step + 1 + m2[s];
-                    m1[s] = step + 1;
-                    q.push(s);
-                }
-                s[j] = ch;
-            }
-        }
-        return -1;
     }
 };
 ```
